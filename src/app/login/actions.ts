@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { checkCredentials, createSession, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/auth";
+import { authConfigError, checkCredentials, createSession, SESSION_COOKIE, SESSION_MAX_AGE } from "@/lib/auth";
 
 export interface LoginState {
   error?: string;
@@ -17,7 +17,10 @@ export async function login(_prev: LoginState, form: FormData): Promise<LoginSta
   const username = String(form.get("username") ?? "");
   const password = String(form.get("password") ?? "");
 
-  if (!checkCredentials(username, password)) {
+  const setupProblem = authConfigError();
+  if (setupProblem) return { error: setupProblem, username };
+
+  if (!(await checkCredentials(username, password))) {
     return { error: "Incorrect username or password.", username };
   }
 

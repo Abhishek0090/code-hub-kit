@@ -7,6 +7,7 @@ import { formatBytes } from "@/lib/bytes";
 import { deleteUpload, downloadFile, findUpload, listUploads, saveBlob } from "@/lib/cloud/client";
 import { CODE_RE, KEEP_HOURS, normalizeCode, type CloudFormat, type CloudStorage, type CloudUpload } from "@/lib/cloud/shared";
 import { FORMATS, slugify } from "@/lib/pack/generate";
+import { canPickFolder, pickFolder, projectToZip, unpackScripts, writeProject } from "@/lib/pack/unpack";
 import { useServerStatus } from "@/lib/useServerStatus";
 import PageHeader from "./PageHeader";
 
@@ -61,6 +62,52 @@ function Bar({ pct, tone = "bg-blue-600" }: { pct: number; tone?: string }) {
 
 type Busy = { code: string; done: number; total: number };
 
+/** What the user gets: the script files as uploaded, the unpacked project as a .zip, or written into a folder. */
+type Mode = "scripts" | "zip" | "folder";
+
+const isAbort = (e: unknown) => e instanceof DOMException && e.name === "AbortError";
+
+/** Indexes of the files that hold the whole project: every part of one format. Node first. */
+function projectScripts(upload: CloudUpload): number[] {
+  for (const format of ["node", "bash", "powershell"] as const) {
+    const indexes = upload.files.flatMap((f, i) => (f.format === format ? [i] : []));
+    if (indexes.length) return indexes;
+  }
+  return [];
+}
+
+function Choice({
+  title,
+  hint,
+  badge,
+  disabled,
+  onClick,
+}: {
+  title: string;
+  hint: string;
+  badge?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      className="w-full rounded-lg border border-zinc-200 p-3 text-left transition hover:border-blue-500 hover:bg-blue-50/60 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:border-zinc-200 disabled:hover:bg-transparent dark:border-zinc-700 dark:hover:bg-blue-950/30"
+    >
+      <span className="flex items-center gap-2 font-medium">
+        {title}
+        {badge && (
+          <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-medium text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+            {badge}
+          </span>
+        )}
+      </span>
+      <span className="mt-0.5 block text-xs text-zinc-500">{hint}</span>
+    </button>
+  );
+}
+
 export default function CloudScripts() {
   const status = useServerStatus();
   const [uploads, setUploads] = useState<CloudUpload[] | null>(null);
@@ -75,6 +122,14 @@ export default function CloudScripts() {
   const [highlight, setHighlight] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [now, setNow] = useState(0);
+  const [choice, setChoice] = useState<CloudUpload | null>(null);
+
+  useEffect(() => {
+    if (!choice) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setChoice(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [choice]);
 
   const apply = (l: { uploads: CloudUpload[]; storage: CloudStorage }) => {
     setUploads(l.uploads);
@@ -133,36 +188,81 @@ export default function CloudScripts() {
     setTimeout(() => setCopied((c) => (c === code ? null : c)), 1500);
   }
 
-  /** Downloads every file (one file as-is, several as a zip). Deletes the upload only after all pass SHA-256. */
-  async function downloadAll(upload: CloudUpload) {
+  /**
+   * Downloads an upload in the chosen form. Deletes it from the cloud only after every file passed SHA-256 and the
+   * result was saved or written.
+   */
+  async function download(upload: CloudUpload, mode: Mode) {
+    setChoice(null);
     setRowError(null);
     setNotice(null);
-    const total = upload.size;
+
+    // The folder picker only opens straight from the click, so ask before the downloads start.
+    let folder: FileSystemDirectoryHandle | null = null;
+    if (mode === "folder") {
+      try {
+        folder = await pickFolder();
+      } catch (e) {
+        if (!isAbort(e)) setRowError({ code: upload.code, message: e instanceof Error ? e.message : String(e) });
+        return;
+      }
+    }
+
+    // Unpacking needs one format's files, not all of them.
+    const wanted = mode === "scripts" ? upload.files.map((_, i) => i) : projectScripts(upload);
+    const total = wanted.reduce((n, i) => n + upload.files[i].size, 0);
     let done = 0;
     setBusy({ code: upload.code, done, total });
     try {
-      const files: Record<string, Uint8Array> = {};
-      for (let i = 0; i < upload.files.length; i++) {
-        const f = upload.files[i];
-        files[f.fileName] = await downloadFile(upload.code, i, f, (n) => {
-          done += n;
-          setBusy({ code: upload.code, done, total });
-        });
+      const bytes = new Map<number, Uint8Array>();
+      for (const i of wanted) {
+        bytes.set(
+          i,
+          await downloadFile(upload.code, i, upload.files[i], (n) => {
+            done += n;
+            setBusy({ code: upload.code, done, total });
+          }),
+        );
       }
-      if (upload.files.length === 1) {
-        const [f] = upload.files;
-        saveBlob(f.fileName, new Blob([files[f.fileName] as Uint8Array<ArrayBuffer>], { type: mime(f.format) }));
+
+      let what: string;
+      if (mode === "scripts") {
+        if (upload.files.length === 1) {
+          const [f] = upload.files;
+          saveBlob(f.fileName, new Blob([bytes.get(0) as Uint8Array<ArrayBuffer>], { type: mime(f.format) }));
+        } else {
+          const files: Record<string, Uint8Array> = {};
+          upload.files.forEach((f, i) => (files[f.fileName] = bytes.get(i)!));
+          const zip = zipSync(files, { level: 6 });
+          saveBlob(
+            `${slugify(upload.name)}-${upload.files[0].format === "file" ? "files" : "scripts"}.zip`,
+            new Blob([zip as Uint8Array<ArrayBuffer>], { type: "application/zip" }),
+          );
+        }
+        what = `Downloaded "${upload.name}".`;
       } else {
-        const zip = zipSync(files, { level: 6 });
-        saveBlob(`${slugify(upload.name)}-${upload.files[0].format === "file" ? "files" : "scripts"}.zip`, new Blob([zip as Uint8Array<ArrayBuffer>], { type: "application/zip" }));
+        const decoder = new TextDecoder();
+        const project = unpackScripts(
+          wanted.map((i) => ({ fileName: upload.files[i].fileName, content: decoder.decode(bytes.get(i)!) })),
+        );
+        const slug = slugify(upload.project);
+        if (folder) {
+          await writeProject(folder, slug, project);
+          what = `Wrote ${project.files.length.toLocaleString()} files of "${upload.name}" to ${folder.name}/${slug}.`;
+        } else {
+          const zip = projectToZip(project, slug);
+          saveBlob(`${slug}.zip`, new Blob([zip as Uint8Array<ArrayBuffer>], { type: "application/zip" }));
+          what = `Unpacked "${upload.name}" (${project.files.length.toLocaleString()} files) into ${slug}.zip.`;
+        }
       }
+
       if (deleteAfter) {
         await deleteUpload(upload.code);
         setUploads((list) => list?.filter((u) => u.code !== upload.code) ?? null);
-        setNotice(`Downloaded "${upload.name}" (all files passed SHA-256) and removed it from the cloud.`);
+        setNotice(`${what} All files passed SHA-256. Removed from the cloud.`);
         listUploads().then(apply, () => {});
       } else {
-        setNotice(`Downloaded "${upload.name}". All files passed SHA-256. The cloud copy was kept.`);
+        setNotice(`${what} All files passed SHA-256. The cloud copy was kept.`);
       }
     } catch (e) {
       setRowError({ code: upload.code, message: e instanceof Error ? e.message : String(e) });
@@ -413,12 +513,18 @@ export default function CloudScripts() {
                 </div>
                 <div className="flex w-full gap-2 sm:w-auto">
                   <button
-                    onClick={() => downloadAll(u)}
+                    onClick={() => (plainFiles ? download(u, "scripts") : setChoice(u))}
                     disabled={!!busy}
                     className="btn-primary flex flex-1 items-center justify-center gap-1.5 sm:flex-none"
                   >
                     {svg(<path d="M12 4v11M7 10l5 5 5-5M5 20h14" />)}
-                    {isBusy ? "Downloading..." : u.files.length > 1 ? "Download all (.zip)" : "Download"}
+                    {isBusy
+                      ? "Downloading..."
+                      : !plainFiles
+                        ? "Download..."
+                        : u.files.length > 1
+                          ? "Download all (.zip)"
+                          : "Download"}
                   </button>
                   <button
                     onClick={() => remove(u)}
@@ -503,6 +609,60 @@ export default function CloudScripts() {
           );
         })}
       </ul>
+
+      {choice && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal
+          aria-labelledby="download-title"
+          onClick={() => setChoice(null)}
+        >
+          <div className="card w-full max-w-lg" onClick={(e) => e.stopPropagation()}>
+            <h2 id="download-title" className="text-lg font-semibold">
+              Download &quot;{choice.name}&quot;
+            </h2>
+            <p className="mt-1 text-sm text-zinc-500">
+              Get the project itself, or just the script to run on another machine. Either way every file is checked
+              with SHA-256 first.
+            </p>
+
+            <div className="mt-4 space-y-2">
+              <Choice
+                title="Project folder"
+                badge="Recommended"
+                hint={
+                  canPickFolder()
+                    ? `Unpacks the project here in your browser and writes it into a "${slugify(choice.project)}" folder inside a folder you pick. Nothing to run.`
+                    : "Needs Chrome, Edge or another Chromium browser. Use the .zip option in this browser."
+                }
+                disabled={!canPickFolder()}
+                onClick={() => download(choice, "folder")}
+              />
+              <Choice
+                title="Project as .zip"
+                hint={`Unpacks the project here in your browser and saves ${slugify(choice.project)}.zip. Unzip it anywhere. Nothing to run.`}
+                onClick={() => download(choice, "zip")}
+              />
+              <Choice
+                title="Script only"
+                hint={`Saves the script file${choice.files.length > 1 ? "s" : ""} (${formatBytes(choice.size)}) as uploaded. Run one with node, bash or PowerShell on the other machine.`}
+                onClick={() => download(choice, "scripts")}
+              />
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={deleteAfter} onChange={(e) => setDeleteAfter(e.target.checked)} />
+                Delete from cloud after download
+              </label>
+              <button onClick={() => setChoice(null)} className="btn-secondary">
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -13,6 +13,8 @@ import { basename, dirname, join, resolve } from "node:path";
 import { classify } from "../src/lib/pack/filters";
 import { generateScripts, loadFiles } from "../src/lib/pack/generate";
 import type { ScriptFormat } from "../src/lib/pack/types";
+import { unpackScripts } from "../src/lib/pack/unpack";
+import { authConfigError, checkCredentials, createSession, verifySession } from "../src/lib/auth";
 import { readProject } from "./read-project";
 
 const root = mkdtempSync(join(tmpdir(), "c2s-test-"));
@@ -94,7 +96,53 @@ function sameTree(expected: Map<string, Buffer>, dir: string): string[] {
   return problems;
 }
 
+/** Sign-in rules (src/lib/auth.ts). The environment is set here and restored afterwards. */
+async function authChecks() {
+  const names = ["AUTH_USERNAME", "AUTH_PASSWORD", "AUTH_SECRET"];
+  const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+  const set = (env: Record<string, string | undefined>) => {
+    for (const n of names) {
+      if (env[n] === undefined) delete process.env[n];
+      else process.env[n] = env[n];
+    }
+  };
+  const good = { AUTH_USERNAME: "tester", AUTH_PASSWORD: "correct horse", AUTH_SECRET: "s".repeat(32) };
+
+  set(good);
+  check(authConfigError() === null, "auth: configured when all three variables are set");
+  check(await checkCredentials("tester", "correct horse"), "auth: right username and password accepted");
+  check(await checkCredentials("  tester ", "correct horse"), "auth: spaces around the username ignored");
+  check(!(await checkCredentials("tester", "Correct horse")), "auth: wrong password refused");
+  check(!(await checkCredentials("someone", "correct horse")), "auth: wrong username refused");
+
+  const session = await createSession();
+  check(await verifySession(session), "auth: a fresh session verifies");
+  const [expires, signature] = session.split(".");
+  check(!(await verifySession(`${Number(expires) + 1}.${signature}`)), "auth: a session with a changed expiry is refused");
+  check(!(await verifySession(`${Date.now() - 1000}.${signature}`)), "auth: an expired session is refused");
+  check(!(await verifySession(undefined)) && !(await verifySession("garbage")), "auth: missing or malformed session refused");
+  set({ ...good, AUTH_SECRET: "t".repeat(32) });
+  check(!(await verifySession(session)), "auth: a session signed with another secret is refused");
+  set({ ...good, AUTH_USERNAME: "someone" });
+  check(!(await verifySession(session)), "auth: a session for another username is refused");
+
+  set({ ...good, AUTH_SECRET: undefined });
+  check(/AUTH_SECRET/.test(authConfigError() ?? ""), "auth: missing AUTH_SECRET is reported");
+  check(!(await checkCredentials("tester", "correct horse")), "auth: nobody signs in while auth is not set up");
+  set(good);
+  const live = await createSession();
+  set({ ...good, AUTH_SECRET: undefined });
+  check(!(await verifySession(live)), "auth: no session is accepted while auth is not set up");
+  set({ ...good, AUTH_SECRET: "short" });
+  check(/too short/.test(authConfigError() ?? ""), "auth: a short AUTH_SECRET is refused");
+  set({ ...good, AUTH_PASSWORD: undefined });
+  check(/AUTH_PASSWORD/.test(authConfigError() ?? ""), "auth: missing AUTH_PASSWORD is reported");
+
+  set(saved);
+}
+
 async function main() {
+  await authChecks();
   const source = process.argv[2] ? resolve(process.argv[2]) : join(root, "source");
   if (!process.argv[2]) makeFixture(source);
   const { files: all, emptyDirs } = readProject(source);
@@ -140,6 +188,12 @@ async function main() {
       if (problems.length) console.log("  " + problems.slice(0, 5).join("\n  "));
       check(ok && !problems.length, `${label}: all ${expected.size} files identical`);
       if (!process.argv[2]) check(statSync(join(target, "empty-dir"), { throwIfNoEntry: false })?.isDirectory() === true, `${label}: empty folder kept`);
+
+      // Uploaded Files unpacks the same payload in the browser, without running the script.
+      const unpacked = unpackScripts(mine.map((s) => ({ fileName: s.fileName, content: s.content })));
+      const unpackedByPath = new Map(unpacked.files.map((f) => [f.path, Buffer.from(f.data)]));
+      const unpackBad = [...expected].filter(([p, data]) => !unpackedByPath.get(p)?.equals(data));
+      check(!unpackBad.length && unpackedByPath.size === expected.size, `${label}: browser unpack gives the same ${expected.size} files`);
       if (format === "node" && !partBytes && process.platform !== "win32") {
         check((statSync(join(target, "gradlew")).mode & 0o111) !== 0, "node: gradlew is executable");
       }

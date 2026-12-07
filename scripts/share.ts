@@ -24,7 +24,20 @@ const EARLIER_NAMES = ["code-to-script"];
 /** Files earlier versions shipped and this one doesn't. The update script deletes them if present. */
 const OBSOLETE = [
   "src/app/page.tsx", // moved to src/app/(tools)/page.tsx; both would claim "/"
-  "src/server/rooms.ts", // moved to relay/rooms.ts
+  "src/server/rooms.ts", // moved to relay/rooms.ts, which is now gone too
+  // Live Codeshare was removed, along with its WebSocket server and relay.
+  "server.ts",
+  "render.yaml",
+  "relay/rooms.ts",
+  "relay/server.ts",
+  "relay/package.json",
+  "relay/package-lock.json",
+  "src/lib/codeshare.ts",
+  "src/components/CodeshareRoom.tsx",
+  "src/components/CodeshareRoomClient.tsx",
+  "src/app/(tools)/codeshare/page.tsx",
+  "src/app/(tools)/codeshare/[room]/page.tsx",
+  "docs/05-live-codeshare.md",
 ];
 
 const kb = (s: GeneratedScript) => `${Math.round(s.content.length / 1024)} KB`;
@@ -68,9 +81,9 @@ async function main() {
 
   const howTo = `# Code Hub - set up or update on another machine
 
-Code Hub is a developer dashboard: Project to Script, Live Codeshare (realtime rooms over WebSocket, nothing
-stored), Run Code, AI Code Convert, Format Convert and PNG / SVG Convert. How the code works is documented in
-\`docs/README.md\` (included in these scripts).
+Code Hub is a developer dashboard: Project to Script, Upload Files and Uploaded Files (hand files to another
+device through MongoDB), Run Code, AI Code Convert, Format Convert and PNG / SVG Convert. How the code works is
+documented in \`docs/README.md\` (included in these scripts).
 
 These scripts contain the whole project (${packed.length} files, compressed). Generated ${date} with \`npm run share\`.
 Each one checks every file with SHA-256 after writing it.
@@ -90,18 +103,20 @@ npm ci
 npm run dev
 \`\`\`
 
-Then open http://localhost:3000. Needs Node.js 20.9 or newer to run the app (\`node -v\`).
-\`npm run dev\` starts \`server.ts\`: Next.js plus the WebSocket for codeshare rooms, on one port. For production run
-\`npm run build\` then \`npm start\` on a Node host, or deploy to Vercel plus the small relay in \`relay/\` (Vercel
-can't run the WebSocket itself; see \`docs/02-getting-started.md\`).
+Then open http://localhost:3000. Needs Node.js 20.9 or newer to run the app (\`node -v\`). For production run
+\`npm run build\` then \`npm start\` on a Node host, or deploy to Vercel (see \`docs/02-getting-started.md\`).
 
-Every page asks you to sign in first. The username and password are set in \`src/lib/auth.ts\`.
+### Sign-in (required)
+
+Every page asks you to sign in first, and nobody can until you set these in \`.env.local\` (copy \`.env.example\`)
+and restart. They are never in the project files:
+
+- \`AUTH_USERNAME\` and \`AUTH_PASSWORD\`: the one login.
+- \`AUTH_SECRET\`: a random string of 16 or more characters. It signs the login cookie.
+  \`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"\` makes one.
 
 ### Optional keys
 
-Copy \`.env.example\` to \`.env.local\`, fill in what you need, and restart:
-
-- \`AUTH_SECRET\`: any long random string. It signs the login cookie. Set it on any server other people can reach.
 - \`ANTHROPIC_API_KEY\`: turns on AI Code Convert.
 - \`PISTON_URL\`: your own Piston server (https://github.com/engineer-man/piston) for Java, C, C++, Go, Rust and
   more. JavaScript, TypeScript and Python run in the browser without it.
@@ -130,10 +145,9 @@ It overwrites project files with this version (local edits to those files are re
 version no longer uses (only project files; add \`--keep\` to keep them), and runs \`npm install\` when packages
 changed (\`--no-install\` to skip). \`.env.local\` and your other files are left alone.
 
-On Vercel: after updating, commit and push as usual. If you run the relay on Render and \`relay/\` changed, it
-redeploys from the same push.
+On Vercel: after updating, commit and push as usual.
 
-## ${parts.length} smaller parts (easier to paste through codeshare)
+## ${parts.length} smaller parts (easier to paste into a chat or an editor)
 
 | Part | Size | Contains |
 | --- | --- | --- |

@@ -14,22 +14,23 @@ RootLayout (src/app/layout.tsx)        <html>, fonts, metadata
 
 ## DashboardShell (`src/components/DashboardShell.tsx`)
 
-- **`NAV`** is the single source of the sidebar: groups (Transfer, Collaborate, Convert), each with items
+- **`NAV`** is the single source of the sidebar: groups (Transfer, Run, Convert), each with items
   (`href`, `label`, inline SVG icon, optional badge). The top-bar breadcrumb reads the same list.
 - **Active item:** `isActive` matches the current path (`/` exactly, everything else by prefix, so
-  `/codeshare/abc-defg` highlights Live Codeshare).
-- **Live badge and status:** `useLiveRooms` polls `GET /api/realtime` every 15 seconds. `server.ts` answers that
-  route itself with `{ rooms, people }`. A failed request shows "Realtime server offline".
+  `/convert/ai/anything` would highlight AI Code Convert).
+- **Badges:** `useCloudCount` polls `GET /api/scripts` every 60 seconds (and when an upload, download or delete
+  happens) and shows how many uploads are waiting next to Uploaded Files. It shows nothing when cloud upload is off.
+  AI Code Convert carries a fixed "AI" badge.
+- **Sign out:** the button at the bottom runs the `logout` server action (see 05-authentication.md).
 - **Mobile:** below the `lg` breakpoint the sidebar is hidden and a menu button opens it as a drawer. Clicking a link
   closes the drawer through `onNavigate`.
 
 ### Why the sidebar and breadcrumb sit behind Suspense
 
-Next.js 16 prerenders the static shell of every page. `usePathname()` reads the URL, and on a dynamic route
-(`/codeshare/[room]`) the URL isn't known at build time. Next fails the build if that read happens outside a
-`<Suspense>` boundary. So `Sidebar` and `Breadcrumb` render inside `<Suspense fallback={null}>`, and page content
-outside them still prerenders. The room page does the same around `await params`
-(`src/app/(tools)/codeshare/[room]/page.tsx`).
+Next.js 16 prerenders the static shell of every page. `usePathname()` reads the URL, and on a dynamic route the URL
+isn't known at build time. Next fails the build if that read happens outside a `<Suspense>` boundary. So `Sidebar`
+and `Breadcrumb` render inside `<Suspense fallback={null}>`, and page content outside them still prerenders. A page
+that reads `params` or `searchParams` wraps that read in `<Suspense>` too (the login page does this for `?next=`).
 
 ## Shared components
 
@@ -52,7 +53,6 @@ theme changes don't recreate the editor.
 | `onChange` | Called with the full text after every edit |
 | `readOnly` | For output panes |
 | `externalValue` | Replaces the whole text when it changes; used to stream AI output into a read-only pane |
-| `collab` | A `yCollab(...)` extension for Live Codeshare. When set, the shared document provides the text. |
 
 To reset an uncontrolled editor, change its React `key` (the Run Code page uses `key={langId-resetCount}`).
 
@@ -83,7 +83,6 @@ through a `matchMedia` listener.
 
 The Next.js ESLint config includes the React Compiler rules. Two of them shaped this code:
 
-- **No impure calls during render** (`Math.random()`, `Date.now()`). The codeshare room picks a random colour inside
-  its effect and keeps it in a ref.
-- **No `setState` directly in an effect body.** Set state from callbacks (event listeners, provider events,
-  promise `.then`). The room sets its editor binding from the provider's first `status` event for this reason.
+- **No impure calls during render** (`Math.random()`, `Date.now()`). Read them inside an effect or an event handler
+  and keep the value in state or a ref.
+- **No `setState` directly in an effect body.** Set state from callbacks (event listeners, promise `.then`).

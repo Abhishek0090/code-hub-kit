@@ -1,8 +1,7 @@
 # Run Code
 
 Runs code and shows stdout, stderr, the exit code and the time. JavaScript, TypeScript and Python run in the browser.
-Other languages go through a Piston server you host. The same runner powers the Run Code page and the Run button in
-codeshare rooms.
+Other languages go through a Piston server you host.
 
 ## Languages (`src/lib/languages.ts`)
 
@@ -10,7 +9,7 @@ Each entry in `LANGUAGES` has:
 
 | Field | Meaning |
 | --- | --- |
-| `id` | Used in URLs, the editor and the codeshare `meta` map |
+| `id` | Used in URLs and the editor |
 | `label` | Shown in dropdowns |
 | `piston` | The language name Piston knows it by (`c++`, `sqlite3`, ...) |
 | `browser` | `javascript`, `typescript` or `python` if it runs in the browser; absent otherwise |

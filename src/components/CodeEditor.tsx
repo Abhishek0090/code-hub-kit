@@ -1,7 +1,7 @@
 "use client";
 
 import { indentWithTab } from "@codemirror/commands";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { EditorView, keymap, placeholder as placeholderExt } from "@codemirror/view";
 import { basicSetup } from "codemirror";
@@ -10,13 +10,11 @@ import { highlighter } from "@/lib/languages";
 
 interface Props {
   language: string;
-  /** Uncontrolled: the initial text. Ignored when `collab` is set (the shared document wins). */
+  /** Uncontrolled: the initial text. */
   value?: string;
   onChange?: (value: string) => void;
   readOnly?: boolean;
   placeholder?: string;
-  /** Live collaboration binding from y-codemirror.next (yCollab(...)). */
-  collab?: Extension;
   /** Forces the editor content, e.g. when output is streamed in. */
   externalValue?: string;
   className?: string;
@@ -36,7 +34,6 @@ export default function CodeEditor({
   onChange,
   readOnly,
   placeholder,
-  collab,
   externalValue,
   className,
 }: Props) {
@@ -50,13 +47,13 @@ export default function CodeEditor({
     onChangeRef.current = onChange;
   }, [onChange]);
 
-  // Create the editor once per collaboration binding.
+  // Create the editor once, and again only when it switches between editable and read-only.
   useEffect(() => {
     if (!host.current) return;
     const v = new EditorView({
       parent: host.current,
       state: EditorState.create({
-        doc: collab ? undefined : value,
+        doc: value,
         extensions: [
           basicSetup,
           keymap.of([indentWithTab]),
@@ -66,7 +63,6 @@ export default function CodeEditor({
           EditorState.readOnly.of(Boolean(readOnly)),
           EditorView.editable.of(!readOnly),
           placeholder ? placeholderExt(placeholder) : [],
-          collab ?? [],
           EditorView.updateListener.of((u) => {
             if (u.docChanged) onChangeRef.current?.(u.state.doc.toString());
           }),
@@ -83,7 +79,7 @@ export default function CodeEditor({
       view.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collab, readOnly]);
+  }, [readOnly]);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,7 +89,7 @@ export default function CodeEditor({
     return () => {
       cancelled = true;
     };
-  }, [language, collab, readOnly]);
+  }, [language, readOnly]);
 
   useEffect(() => {
     const v = view.current;

@@ -1,3 +1,4 @@
+import dns from "node:dns";
 import { MongoClient, type Binary, type Collection, type Db } from "mongodb";
 import {
   DEFAULT_STORAGE_MB,
@@ -37,6 +38,10 @@ export const cloudConfigured = () => Boolean(process.env.MONGODB_URI);
 
 function db(): Promise<Db> {
   g.__codeHubMongo ??= (async () => {
+    // mongodb+srv:// needs an SRV DNS lookup, which some local resolvers refuse (querySrv ECONNREFUSED).
+    // Opt-in only: this sends the lookup of your cluster's host name to the DNS servers you list.
+    const dnsServers = (process.env.MONGODB_DNS_SERVERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    if (dnsServers.length) dns.setServers(dnsServers);
     const client = new MongoClient(process.env.MONGODB_URI!, { maxPoolSize: 5, serverSelectionTimeoutMS: 8000 });
     await client.connect();
     const d = client.db(process.env.MONGODB_DB || "codehub");
@@ -96,7 +101,10 @@ export async function withCloud(handler: () => Promise<Response>): Promise<Respo
   } catch (err) {
     console.error("[cloud]", err);
     const message = err instanceof Error ? err.message : String(err);
-    return Response.json({ error: `Database error: ${message}` }, { status: 502 });
+    const hint = /querySrv/.test(message)
+      ? " Your DNS refuses the SRV lookup. Set MONGODB_DNS_SERVERS=8.8.8.8,1.1.1.1 in .env.local and restart, or use Atlas's non-SRV connection string (see docs/11-cloud-scripts.md)."
+      : "";
+    return Response.json({ error: `Database error: ${message}${hint}` }, { status: 502 });
   }
 }
 

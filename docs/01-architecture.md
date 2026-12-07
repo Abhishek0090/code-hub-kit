@@ -1,30 +1,22 @@
 # Architecture
 
-## One process, one port
+## A plain Next.js app
 
-Code Hub runs as a single Node.js process started from `server.ts`. That process does two jobs:
-
-1. Serves the Next.js app (pages and API routes) through Next's request handler.
-2. Accepts WebSocket connections on `/ws/<room>` for Live Codeshare.
+Code Hub is a standard Next.js app: `npm run dev` runs `next dev`, `npm start` runs `next start`, and it deploys to
+Vercel or any Node host. There is no custom server and no WebSocket.
 
 ```mermaid
 flowchart LR
-  B[Browser] -- HTTP pages and /api/* --> S[server.ts]
-  B -- WebSocket /ws/room --> S
-  S -- handle(req, res) --> N[Next.js app]
-  S -- joinRoom --> R[rooms.ts<br/>in-memory Yjs docs]
+  B[Browser] -- pages and /api/* --> P[proxy.ts<br/>sign-in check]
+  P -- signed in --> N[Next.js app]
+  P -- not signed in --> L[/login]
   N -- /api/convert --> A[Anthropic API]
-  N -- /api/run --> P[Your Piston server<br/>optional]
+  N -- /api/run --> X[Your Piston server<br/>optional]
+  N -- /api/scripts --> M[(MongoDB<br/>optional)]
 ```
 
-Next.js doesn't host long-lived WebSockets in route handlers, so the app uses a Next.js custom server (the
-"Custom Server" guide in the Next.js docs). The server also forwards
-non-room WebSocket upgrades (Next's hot reload in development) to `app.getUpgradeHandler()`.
-
-On a host that runs a long-lived Node process, that one process is the whole app. Serverless platforms such as
-Vercel can't keep WebSocket connections open, so there the app runs on Vercel and the room logic runs separately as
-the standalone relay in `relay/` (same `rooms.ts`), which the browser reaches through `NEXT_PUBLIC_REALTIME_URL`.
-See 02-getting-started.md for both setups.
+`src/proxy.ts` runs before every request. Without a valid session cookie, pages redirect to `/login` and API routes
+answer 401 (see 05-authentication.md).
 
 ## What runs where
 
@@ -33,7 +25,7 @@ Most work happens in the browser. The server only does what the browser can't.
 | Tool | Browser | Server |
 | --- | --- | --- |
 | Project to Script | Reads files, filters, hashes, builds tar.gz, writes the script | Nothing |
-| Live Codeshare | Editor, Yjs document, cursors | Relays Yjs updates between people in a room |
+| Upload Files, Uploaded Files | Chunks, hashes and verifies files; unpacks scripts into a folder or .zip | Stores chunks in MongoDB |
 | Run Code | Runs JavaScript, TypeScript (Web Worker) and Python (Pyodide) | Proxies other languages to Piston |
 | AI Code Convert | Editor, streams the result into the output pane | Calls Claude, streams text back |
 | Format Convert | Everything | Nothing |
@@ -42,20 +34,17 @@ Most work happens in the browser. The server only does what the browser can't.
 ## Folder map
 
 ```text
-server.ts                      Custom server: Next.js + WebSocket upgrade routing, /api/realtime stats
-relay/                         Realtime relay, its own small npm package
-  rooms.ts                     Codeshare rooms (Yjs sync + awareness protocol), memory only
-  server.ts                    Standalone relay server, for when the app runs on Vercel
-render.yaml                    Render Blueprint that deploys relay/
 src/
+  proxy.ts                     Sign-in gate for every page and API route
   app/
     layout.tsx                 Root HTML, fonts, metadata
     globals.css                Tailwind v4, colour tokens, shared component classes (.card, .btn-primary, ...)
+    login/                     Login page, form and the login / logout server actions
     (tools)/                   Route group: every page here gets the dashboard layout
       layout.tsx               Wraps pages in DashboardShell
       page.tsx                 / -> Project to Script
-      codeshare/page.tsx       Lobby: new room / join room
-      codeshare/[room]/page.tsx  A room
+      upload/page.tsx          Upload Files
+      scripts/page.tsx         Uploaded Files
       run/page.tsx             Run Code
       convert/ai/page.tsx      AI Code Convert
       convert/format/page.tsx  Format Convert
@@ -63,21 +52,24 @@ src/
     api/
       run/route.ts             POST: run code on Piston
       convert/route.ts         POST: AI conversion, streamed
+      scripts/                 Cloud upload: list, create, chunks, download, delete
       status/route.ts          GET: which optional keys are configured
   components/
-    DashboardShell.tsx         Sidebar, top bar, mobile menu
-    CodeEditor.tsx             CodeMirror 6 wrapper (themes, languages, optional collaboration)
+    DashboardShell.tsx         Sidebar, top bar, mobile menu, sign out
+    CodeEditor.tsx             CodeMirror 6 wrapper (themes, languages)
     RunPanel.tsx               Run button, stdin, output console
     LanguageSelect.tsx         Language dropdown grouped by where it runs
-    CodeshareRoom.tsx          The live room (Yjs + WebSocket provider)
-    CodeshareRoomClient.tsx    Loads CodeshareRoom in the browser only
     Packer.tsx                 Project to Script page
+    CloudUploadPanel.tsx       Upload to cloud, under the generated scripts
+    FileUpload.tsx             Upload Files page
+    CloudScripts.tsx           Uploaded Files page, with the download choice
     PageHeader.tsx             Page title + intro
   lib/
+    auth.ts                    Sign-in config check, session cookie, credential check
     languages.ts               Language list: labels, Piston names, highlighting, samples
     runner.ts                  In-browser code runners and the server fallback
     useServerStatus.ts         Hook for /api/status
-    codeshare.ts               Room ids, colours, the saved display name
+    cloud/                     Cloud upload: shared limits, MongoDB access, browser client
     sources.ts                 Reading a picked folder, a dropped folder or a .zip
     convert/formats.ts         Format converters
     pack/                      Project to Script engine (see 04-project-to-script.md)
@@ -92,14 +84,12 @@ scripts/
 
 | Decision | Why |
 | --- | --- |
-| No storage, except opt-in cloud upload | Product requirement. Rooms are memory-only; files never leave the browser unless the user picks Upload to cloud, which keeps scripts in MongoDB only until a verified download or expiry (see 11-cloud-scripts.md). |
-| Custom server instead of `next start` | Live Codeshare needs WebSockets on the same origin and port. |
-| Yjs (CRDT) for codeshare | Two people typing at once merge cleanly; cursors come free through "awareness". |
-| Own room relay instead of `@y/websocket-server` | Its in-memory mode keeps documents after everyone leaves. Ours deletes them. |
+| No storage, except opt-in cloud upload | Product requirement. Files never leave the browser unless the user picks an upload, which keeps them in MongoDB only until a verified download or expiry (see 11-cloud-scripts.md). |
+| One login from environment variables | Keeps the password out of the code and needs no database. The proxy checks a signed cookie (see 05-authentication.md). |
+| Unpack scripts in the browser | A browser can't run a Node, Bash or PowerShell script, so Uploaded Files reads the project out of the script's payload directly. |
 | Browser runners for JS, TS, Python | Free and instant, no server. The public Piston API has been whitelist-only since 15 Feb 2026. |
-| CodeMirror 6, not Monaco | Much smaller, works on mobile, has a maintained Yjs binding. |
-| `"type": "module"` in package.json | Makes `tsx server.ts` load the ESM build of Yjs once. In CommonJS mode it loaded two copies. |
-| Next.js 16 with partial prerendering | Static pages prerender; the room page streams its dynamic part behind Suspense. See 03-dashboard-ui.md. |
+| CodeMirror 6, not Monaco | Much smaller and works on mobile. |
+| Next.js 16 with partial prerendering | Static pages prerender; dynamic parts stream behind Suspense. See 03-dashboard-ui.md. |
 
 ## Tech stack
 
@@ -108,8 +98,8 @@ scripts/
 | Framework | Next.js 16 (App Router), React 19, TypeScript |
 | Styling | Tailwind CSS v4 |
 | Editor | CodeMirror 6, `@codemirror/lang-*`, `@codemirror/theme-one-dark` |
-| Realtime | `ws` (server), `yjs`, `y-protocols`, `y-websocket` (client provider), `y-codemirror.next` |
 | Runners | Web Workers, `sucrase` (TS to JS), Pyodide 314.0.7 from jsDelivr |
 | AI | `@anthropic-ai/sdk`, model `claude-opus-5-5` |
 | Converters | `yaml`, `imagetracerjs`, `fflate` (gzip/zip), `ignore` (.gitignore rules) |
-| Server runtime | `tsx` (runs `server.ts` without a build step) |
+| Storage (optional) | `mongodb` |
+| Scripts | `tsx` (runs `npm run selftest` and `npm run share`) |

@@ -5,13 +5,12 @@ import { usePathname } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { logout } from "@/app/login/actions";
 import { CLOUD_CHANGED } from "@/lib/cloud/client";
-import { realtimeEndpoints } from "@/lib/codeshare";
 
 interface NavItem {
   href: string;
   label: string;
   icon: ReactNode;
-  badge?: "live" | "ai" | "cloud";
+  badge?: "ai" | "cloud";
 }
 
 const icon = (path: ReactNode) => (
@@ -39,11 +38,8 @@ export const NAV: { group: string; items: NavItem[] }[] = [
     ],
   },
   {
-    group: "Collaborate",
-    items: [
-      { href: "/codeshare", label: "Live Codeshare", badge: "live", icon: icon(<path d="M8 9l-4 3 4 3M16 9l4 3-4 3M13 6l-2 12" />) },
-      { href: "/run", label: "Run Code", icon: icon(<path d="M7 5l12 7-12 7z" />) },
-    ],
+    group: "Run",
+    items: [{ href: "/run", label: "Run Code", icon: icon(<path d="M7 5l12 7-12 7z" />) }],
   },
   {
     group: "Convert",
@@ -71,26 +67,6 @@ export const NAV: { group: string; items: NavItem[] }[] = [
 
 const isActive = (pathname: string, href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
 
-/** Polls the realtime server for how many codeshare rooms are open. */
-function useLiveRooms(): number | null {
-  const [rooms, setRooms] = useState<number | null>(null);
-  useEffect(() => {
-    let stop = false;
-    const load = () =>
-      fetch(realtimeEndpoints().stats)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d: { rooms: number } | null) => !stop && setRooms(d ? d.rooms : null))
-        .catch(() => !stop && setRooms(null));
-    load();
-    const t = setInterval(load, 15_000);
-    return () => {
-      stop = true;
-      clearInterval(t);
-    };
-  }, []);
-  return rooms;
-}
-
 /** How many uploads are waiting in the cloud. Null when cloud upload is off or unreachable. */
 function useCloudCount(): number | null {
   const [count, setCount] = useState<number | null>(null);
@@ -115,7 +91,6 @@ function useCloudCount(): number | null {
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const liveRooms = useLiveRooms();
   const cloudCount = useCloudCount();
   return (
     <nav className="flex h-full flex-col px-3.5 py-4">
@@ -147,11 +122,6 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
               >
                 {item.icon}
                 {item.label}
-                {item.badge === "live" && liveRooms !== null && liveRooms > 0 && (
-                  <span className="ml-auto rounded-full bg-green-100 px-1.5 py-0.5 text-[10px] text-green-700 dark:bg-green-950 dark:text-green-300">
-                    {liveRooms} live
-                  </span>
-                )}
                 {item.badge === "cloud" && cloudCount !== null && cloudCount > 0 && (
                   <span className="ml-auto rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] text-blue-700 tabular-nums dark:bg-blue-950 dark:text-blue-300">
                     {cloudCount}
@@ -168,14 +138,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       ))}
       <div className="mt-auto border-t border-zinc-200 px-2.5 pt-3.5 text-xs leading-relaxed text-zinc-500 dark:border-zinc-800">
-        <p>
-          <span
-            className={`mr-1.5 inline-block size-[7px] rounded-full ${liveRooms === null ? "bg-zinc-400" : "bg-green-500"}`}
-          />
-          {liveRooms === null ? "Realtime server offline" : "Realtime server connected"}
-        </p>
-        <p className="mt-1">Rooms are never stored and vanish when everyone leaves.</p>
-        <form action={logout} className="mt-3">
+        <form action={logout}>
           <button
             type="submit"
             className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 -mx-2 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100"
@@ -189,7 +152,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
-/** Reads the URL, so it sits behind Suspense: dynamic routes (codeshare rooms) can still prerender their shell. */
+/** Reads the URL, so it sits behind Suspense: dynamic routes can still prerender their shell. */
 function Breadcrumb() {
   const pathname = usePathname();
   const current = NAV.flatMap((g) => g.items).find((i) => isActive(pathname, i.href));

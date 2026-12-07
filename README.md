@@ -1,14 +1,13 @@
 # Code Hub
 
-A dashboard of developer tools. Files and images stay in your browser, and codeshare rooms live in server memory
-only until everyone leaves. The one exception is opt-in: Upload to cloud keeps generated scripts in MongoDB until
-they are downloaded on another device, then deletes them.
+A dashboard of developer tools. Files and images stay in your browser. The one exception is opt-in: Upload to cloud
+keeps files in MongoDB until they are downloaded on another device, then deletes them. Every page needs a sign-in.
 
 | Tool | What it does | Runs where |
 | --- | --- | --- |
 | Project to Script | Turns a project folder or .zip into one script that recreates it byte for byte | Browser |
-| Uploaded Scripts | Hands generated scripts to another device through MongoDB; deleted after a verified download | Browser + MongoDB |
-| Live Codeshare | Shared editor rooms with live cursors, over WebSocket | Browser + this server |
+| Upload Files | Uploads any files to the cloud under a short code | Browser + MongoDB |
+| Uploaded Files | Picks uploads up on another device: as the unpacked project (folder or .zip) or the script only; deleted after a verified download | Browser + MongoDB |
 | Run Code | Runs JavaScript, TypeScript, Python; other languages via Piston | Browser, or your Piston server |
 | AI Code Convert | Translates code between languages with Claude | Anthropic API |
 | Format Convert | JSON / YAML / CSV / TS types / TS to JS / Base64 / URL encoding | Browser |
@@ -21,22 +20,20 @@ npm install
 npm run dev        # http://localhost:3000, with hot reload
 ```
 
-`npm run dev` starts `server.ts`: Next.js plus the WebSocket endpoint for codeshare rooms (`/ws/<room>`) on one port.
-Don't use `next dev` directly, or codeshare rooms won't connect.
+Production: `npm run build`, then `npm start`, or deploy to Vercel.
 
-Production: `npm run build`, then `npm start`. This needs a host that runs a long-lived Node process (a VPS, Render,
-Railway, Fly). Vercel and other serverless hosts can't keep the WebSocket open.
+## Configuration
 
-## Optional configuration
+Copy `.env.example` to `.env.local`. Sign-in is required; the rest is optional.
 
-Copy `.env.example` to `.env.local`. Everything works without it except:
-
+- `AUTH_USERNAME`, `AUTH_PASSWORD`, `AUTH_SECRET` (16+ random characters): the one login. Without all three, nobody
+  can sign in. See `docs/05-authentication.md`.
 - `ANTHROPIC_API_KEY`: turns on AI Code Convert (model `claude-opus-5-5`).
 - `PISTON_URL`: a self-hosted [Piston](https://github.com/engineer-man/piston) server for Java, C, C++, C#, Go, Rust,
   PHP, Ruby, Kotlin, Bash and SQLite. The public emkc.org instance has been whitelist-only since 15 Feb 2026, so run your
   own with Docker as its README describes, install the language runtimes you want with its `ppman` CLI, and set
   `PISTON_URL=http://localhost:2000`.
-- `MONGODB_URI`: turns on Upload to cloud and the Uploaded Scripts page. A free MongoDB Atlas cluster (512 MB) is
+- `MONGODB_URI`: turns on Upload Files, Upload to cloud and the Uploaded Files page. A free MongoDB Atlas cluster (512 MB) is
   enough. See `docs/11-cloud-scripts.md`.
 
 ## Checks
@@ -54,10 +51,10 @@ paste-sized parts) that recreates this project on another machine. See `HOW-TO-S
 
 ## Code map
 
-- `server.ts`: Next.js plus the WebSocket server; `relay/rooms.ts` is the in-memory Yjs room relay, and `relay/server.ts` runs it standalone for Vercel deployments
+- `src/proxy.ts`, `src/lib/auth.ts`, `src/app/login/`: sign-in
 - `src/app/(tools)/`: one folder per tool; `src/components/DashboardShell.tsx` is the sidebar layout
 - `src/app/api/`: `run` (Piston proxy), `convert` (Claude), `scripts` (cloud upload), `status` (which optional keys are set)
 - `src/lib/cloud/`: cloud upload (MongoDB access, chunked upload and verified download)
 - `src/lib/runner.ts`: in-browser runners (sandboxed worker for JS/TS, Pyodide for Python)
-- `src/lib/pack/`: Project to Script (filters, tar writer, script templates)
+- `src/lib/pack/`: Project to Script (filters, tar writer, script templates, `unpack.ts` to read a script's project back)
 - `src/lib/convert/formats.ts`: the format converters
