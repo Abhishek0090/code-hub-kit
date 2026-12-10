@@ -16,12 +16,11 @@ RootLayout (src/app/layout.tsx)        <html>, fonts, metadata
 
 - **`NAV`** is the single source of the sidebar: groups (Transfer, Run, Convert), each with items
   (`href`, `label`, inline SVG icon, optional badge). The top-bar breadcrumb reads the same list.
-- **Active item:** `isActive` matches the current path (`/` exactly, everything else by prefix, so
-  `/convert/ai/anything` would highlight AI Code Convert).
+- **Active item:** `isActive` matches the current path exactly or by prefix, so
+  `/convert/format/anything` would highlight Format Convert. The dashboard starts at `/project`; `/` is the public landing page (see 12-public-site.md).
 - **Badges:** `useCloudCount` polls `GET /api/scripts` every 60 seconds (and when an upload, download or delete
   happens) and shows how many uploads are waiting next to Uploaded Files. It shows nothing when cloud upload is off.
-  AI Code Convert carries a fixed "AI" badge.
-- **Sign out:** the button at the bottom runs the `logout` server action (see 05-authentication.md).
+- **Account block:** at the bottom, `Account` shows the signed-in email with Sign out, or a Sign in button and a line on what an account is for (see 05-authentication.md).
 - **Mobile:** below the `lg` breakpoint the sidebar is hidden and a menu button opens it as a drawer. Clicking a link
   closes the drawer through `onNavigate`.
 
@@ -52,7 +51,7 @@ theme changes don't recreate the editor.
 | `value` | Initial text. The editor is uncontrolled: it owns its text after mounting. |
 | `onChange` | Called with the full text after every edit |
 | `readOnly` | For output panes |
-| `externalValue` | Replaces the whole text when it changes; used to stream AI output into a read-only pane |
+| `externalValue` | Replaces the whole text when it changes; used to show converter output in a read-only pane |
 
 To reset an uncontrolled editor, change its React `key` (the Run Code page uses `key={langId-resetCount}`).
 

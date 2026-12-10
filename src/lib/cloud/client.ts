@@ -12,6 +12,7 @@ async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, { cache: "no-store", ...init });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    if (res.status === 401) throw new Error("You are signed out. Sign in again to continue.");
     throw new Error(body?.error ?? `Request failed (${res.status}).`);
   }
   return (res.status === 204 ? null : res.json()) as Promise<T>;
@@ -105,6 +106,7 @@ export async function downloadFile(
     const res = await fetch(`/api/scripts/${code}/chunks/${index}/${seq}`, { cache: "no-store" });
     if (!res.ok) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      if (res.status === 401) throw new Error("You are signed out. Sign in again to continue.");
       throw new Error(body?.error ?? `Download failed (${res.status}).`);
     }
     const chunk = new Uint8Array(await res.arrayBuffer());

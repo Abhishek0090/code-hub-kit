@@ -1,19 +1,22 @@
 import { createHash } from "node:crypto";
 import { collections, noStore, toCloudUpload, withCloud } from "@/lib/cloud/db";
 import { CODE_RE, KEEP_HOURS } from "@/lib/cloud/shared";
+import { requireUser } from "@/lib/session";
 
 type Ctx = { params: Promise<{ code: string }> };
 
 const notFound = () =>
   Response.json({ error: "No upload with that code. It may have been downloaded, deleted or expired." }, { status: 404 });
 
-/** One finished upload, for looking it up by code. */
-export async function GET(_req: Request, { params }: Ctx) {
+/** One finished upload of the signed-in account, for looking it up by code. Someone else's code looks like no upload. */
+export async function GET(req: Request, { params }: Ctx) {
+  const auth = await requireUser(req);
+  if ("response" in auth) return auth.response;
   const { code } = await params;
   if (!CODE_RE.test(code)) return notFound();
   return withCloud(async () => {
     const { uploads } = await collections();
-    const doc = await uploads.findOne({ _id: code, status: "ready", expiresAt: { $gt: new Date() } });
+    const doc = await uploads.findOne({ _id: code, owner: auth.user.id, status: "ready", expiresAt: { $gt: new Date() } });
     return doc ? Response.json(toCloudUpload(doc), { headers: noStore }) : notFound();
   });
 }
@@ -22,12 +25,14 @@ export async function GET(_req: Request, { params }: Ctx) {
  * Finishes an upload: checks every chunk arrived and each file's SHA-256 matches what the browser declared, then
  * makes it visible and keeps it for KEEP_HOURS.
  */
-export async function PATCH(_req: Request, { params }: Ctx) {
+export async function PATCH(req: Request, { params }: Ctx) {
+  const auth = await requireUser(req);
+  if ("response" in auth) return auth.response;
   const { code } = await params;
   if (!CODE_RE.test(code)) return notFound();
   return withCloud(async () => {
     const { uploads, chunks } = await collections();
-    const doc = await uploads.findOne({ _id: code, status: "uploading" });
+    const doc = await uploads.findOne({ _id: code, owner: auth.user.id, status: "uploading" });
     if (!doc) return notFound();
 
     for (let i = 0; i < doc.files.length; i++) {
@@ -52,13 +57,15 @@ export async function PATCH(_req: Request, { params }: Ctx) {
 }
 
 /** Deletes an upload and its chunks. Called after a verified download, or from the Delete button. */
-export async function DELETE(_req: Request, { params }: Ctx) {
+export async function DELETE(req: Request, { params }: Ctx) {
+  const auth = await requireUser(req);
+  if ("response" in auth) return auth.response;
   const { code } = await params;
   if (!CODE_RE.test(code)) return notFound();
   return withCloud(async () => {
     const { uploads, chunks } = await collections();
-    const { deletedCount } = await uploads.deleteOne({ _id: code });
-    await chunks.deleteMany({ upload: code });
+    const { deletedCount } = await uploads.deleteOne({ _id: code, owner: auth.user.id });
+    if (deletedCount) await chunks.deleteMany({ upload: code });
     return deletedCount ? new Response(null, { status: 204 }) : notFound();
   });
 }

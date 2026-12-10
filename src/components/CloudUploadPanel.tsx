@@ -1,8 +1,10 @@
 "use client";
 
+import { track } from "@/lib/analytics";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { formatBytes } from "@/lib/bytes";
+import { authClient } from "@/lib/auth-client";
 import { listUploads, uploadScripts } from "@/lib/cloud/client";
 import { KEEP_HOURS, type CloudStorage, type CloudUpload } from "@/lib/cloud/shared";
 import { FORMATS } from "@/lib/pack/generate";
@@ -36,6 +38,7 @@ function Heading() {
  */
 export default function CloudUploadPanel({ scripts, project }: { scripts: GeneratedScript[]; project: string }) {
   const status = useServerStatus();
+  const { data: session, isPending } = authClient.useSession();
   const [name, setName] = useState(project);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(scripts.map((s) => s.fileName)));
   const [storage, setStorage] = useState<CloudStorage | null>(null);
@@ -60,7 +63,7 @@ export default function CloudUploadPanel({ scripts, project }: { scripts: Genera
   });
 
   useEffect(() => {
-    if (!status?.cloud) return;
+    if (!status?.cloud || !session) return;
     let live = true;
     listUploads()
       .then((l) => live && setStorage(l.storage))
@@ -68,7 +71,7 @@ export default function CloudUploadPanel({ scripts, project }: { scripts: Genera
     return () => {
       live = false;
     };
-  }, [status?.cloud, done.length]);
+  }, [status?.cloud, session, done.length]);
 
   if (!status) return null;
 
@@ -96,6 +99,24 @@ export default function CloudUploadPanel({ scripts, project }: { scripts: Genera
     );
   }
 
+  if (isPending) return null;
+  if (!session) {
+    return (
+      <div className={PANEL}>
+        <div className="flex flex-wrap items-center gap-3">
+          <Heading />
+          <Link href="/login?next=/" className="btn-primary ml-auto">
+            Sign in to upload
+          </Link>
+        </div>
+        <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
+          Uploads are private to your account, so you can pick them up on another device. The scripts above work without
+          signing in: download them and run them as usual.
+        </p>
+      </div>
+    );
+  }
+
   const tooBig = storage ? size > storage.maxUpload : false;
   const noSpace = storage ? storage.used + size > storage.usable : false;
   const last = done.at(-1);
@@ -116,6 +137,7 @@ export default function CloudUploadPanel({ scripts, project }: { scripts: Genera
         setProgress({ sent, total }),
       );
       setDone((d) => [...d, result]);
+      track("Upload done", { source: "project", count: selected.length });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

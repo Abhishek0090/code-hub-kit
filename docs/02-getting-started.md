@@ -15,8 +15,9 @@ npm run dev
 Open the URL it prints. If port 3000 is busy it tries 3001, 3002 and so on. To force a port, run
 `npm run dev -- -p 4000`.
 
-Every page asks you to sign in, and nobody can until you set `AUTH_USERNAME`, `AUTH_PASSWORD` and `AUTH_SECRET`
-(below).
+The browser tools work straight away. Cloud upload and server-side Run Code need an account, which
+needs `MONGODB_URI` and `AUTH_SECRET` (below). In development you can sign up with an email and password, so you don't
+need GitHub or Google keys to try it.
 
 ## npm scripts
 
@@ -31,23 +32,26 @@ Every page asks you to sign in, and nobody can until you set `AUTH_USERNAME`, `A
 
 ## Environment variables
 
-Copy `.env.example` to `.env.local`, then add the three sign-in variables. The rest are optional, and the app tells
-you in the UI when a feature needs one.
+Copy `.env.example` to `.env.local`. Everything is optional, and the app tells you in the UI when a feature needs one.
+Accounts need `MONGODB_URI` and `AUTH_SECRET`.
 
 | Variable | Used by | Effect when missing |
 | --- | --- | --- |
-| `AUTH_USERNAME` | Sign-in | Nobody can sign in. The login form says what to set. |
-| `AUTH_PASSWORD` | Sign-in | Same |
-| `AUTH_SECRET` | Sign-in (signs the session cookie) | Same. Must be 16 or more characters; see 05-authentication.md. |
-| `ANTHROPIC_API_KEY` | AI Code Convert (`/api/convert`) | The page shows a notice and the Convert button is disabled |
+| `AUTH_SECRET` | Accounts (signs sessions) | Nobody can sign in. 32 or more characters; see 05-authentication.md. |
+| `BETTER_AUTH_URL` | Accounts, public site | Required in production: the site's public address. Also the base of canonical links, the sitemap and the social card (see 12-public-site.md). |
+| `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`, `NEXT_PUBLIC_PLAUSIBLE_ENDPOINT` | Visit statistics | Off when missing. Build time. See 13-monitoring-and-e2e.md. |
+| `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Error reporting | Off when the DSN is missing. The last three upload source maps at build time. |
+| `SITE_OPERATOR`, `CONTACT_EMAIL` | Privacy policy, terms, footer | The legal pages show a warning until both are set. Read at build time, so set them before `npm run build`. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Accounts | "Continue with GitHub" is hidden |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Accounts | "Continue with Google" is hidden |
+| `AUTH_EMAIL_SIGNUP` | Accounts | Set to `on` to allow email and password accounts in production. Off by default; always on in development. |
+| `RUN_HOURLY_LIMIT`, `UPLOADS_HOURLY_LIMIT`, `USER_QUOTA_MB`, `MAX_UPLOADS_KEPT` | Per-account limits | Defaults: 60 server runs an hour, 20 uploads an hour, 100 MB, 30 uploads. See 05-authentication.md. |
 | `PISTON_URL` | Run Code for server languages (`/api/run`) | Java, C, Go, etc. show how to set it up; JS, TS and Python still run |
 | `MONGODB_URI` | Upload Files, Upload to cloud, Uploaded Files (`/api/scripts`) | The upload panels and the Uploaded Files page explain how to set it up |
 | `MONGODB_DB` | Upload to cloud | Database name, defaults to `codehub` |
 | `MONGODB_DNS_SERVERS` | Upload to cloud | Comma-separated DNS servers (for example `8.8.8.8,1.1.1.1`) used to look up a `mongodb+srv://` cluster. Only needed when the lookup fails with `querySrv ECONNREFUSED`. |
 | `CLOUD_STORAGE_MB` | Upload to cloud | Storage limit in MB, defaults to 512 (the Atlas free tier) |
 | `PORT` | `next start` | Defaults to 3000 |
-
-`ANTHROPIC_AUTH_TOKEN` also counts as configured for AI conversion, because the Anthropic SDK accepts it.
 
 ### Setting up Piston (optional)
 
@@ -64,9 +68,9 @@ emkc.org has required an approved key since 15 Feb 2026, so Code Hub expects you
 
 Code Hub is a standard Next.js app, so either host works.
 
-**Vercel:** import the repository, then add `AUTH_USERNAME`, `AUTH_PASSWORD` and `AUTH_SECRET` under Project >
-Settings > Environment Variables, plus `ANTHROPIC_API_KEY`, `PISTON_URL` and `MONGODB_URI` if you use them. Redeploy
-after changing a variable.
+**Vercel:** import the repository, then add `MONGODB_URI`, `AUTH_SECRET`, `BETTER_AUTH_URL` and the GitHub or Google
+client keys under Project > Settings > Environment Variables, plus `PISTON_URL` if you run other languages on the
+server. Redeploy after changing a variable.
 
 **Any Node host** (a VPS, Render, Railway, Fly):
 
@@ -84,7 +88,7 @@ production, so browsers only keep it over HTTPS.
 | Symptom | Cause and fix |
 | --- | --- |
 | "Another next dev server is already running" | Next.js 16 allows one dev server per project folder. Stop the other one (the message shows its PID), or use it. |
-| Login says "Sign-in is not set up" | One of `AUTH_USERNAME`, `AUTH_PASSWORD`, `AUTH_SECRET` is missing, or `AUTH_SECRET` is under 16 characters. Set it in `.env.local` and restart. |
-| Signed in, then sent back to the login page | The cookie is `secure` in production, so it only sticks over HTTPS. Or `AUTH_SECRET` changed since you signed in. |
+| Login says "Sign-in is not set up" | `MONGODB_URI`, `AUTH_SECRET` (32+ characters) or, in production, `BETTER_AUTH_URL` and a GitHub or Google login is missing. The message names it. Set it in `.env.local` and restart. |
+| GitHub or Google sign-in fails after the redirect | The callback URL in the OAuth app must be `<BETTER_AUTH_URL>/api/auth/callback/github` (or `/google`), and `BETTER_AUTH_URL` must match the address in the browser. |
+| Signed in, then sent back to the login page | The cookie is `secure` over HTTPS only. Or `AUTH_SECRET` changed since you signed in. |
 | Python run says it couldn't load Pyodide | The browser can't reach cdn.jsdelivr.net. Python needs that download the first time. |
-| AI Convert says the key is invalid | Check `ANTHROPIC_API_KEY` in `.env.local`, then restart: env files are read at startup. |

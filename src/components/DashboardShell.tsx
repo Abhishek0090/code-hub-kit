@@ -1,16 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
-import { logout } from "@/app/login/actions";
+import { authClient } from "@/lib/auth-client";
 import { CLOUD_CHANGED } from "@/lib/cloud/client";
 
 interface NavItem {
   href: string;
   label: string;
   icon: ReactNode;
-  badge?: "ai" | "cloud";
+  badge?: "cloud";
 }
 
 const icon = (path: ReactNode) => (
@@ -23,7 +23,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: "Transfer",
     items: [
-      { href: "/", label: "Project to Script", icon: icon(<path d="M4 7h16M4 12h10M4 17h7M17 14l3 3-3 3" />) },
+      { href: "/project", label: "Project to Script", icon: icon(<path d="M4 7h16M4 12h10M4 17h7M17 14l3 3-3 3" />) },
       {
         href: "/upload",
         label: "Upload Files",
@@ -44,12 +44,6 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   {
     group: "Convert",
     items: [
-      {
-        href: "/convert/ai",
-        label: "AI Code Convert",
-        badge: "ai",
-        icon: icon(<path d="M12 3l2.5 5.5L20 11l-5.5 2.5L12 19l-2.5-5.5L4 11l5.5-2.5z" />),
-      },
       { href: "/convert/format", label: "Format Convert", icon: icon(<path d="M4 7h11l-3-3M20 17H9l3 3" />) },
       {
         href: "/convert/image",
@@ -65,12 +59,13 @@ export const NAV: { group: string; items: NavItem[] }[] = [
   },
 ];
 
-const isActive = (pathname: string, href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+const isActive = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
-/** How many uploads are waiting in the cloud. Null when cloud upload is off or unreachable. */
-function useCloudCount(): number | null {
+/** How many uploads are waiting in the cloud. Null when signed out, or cloud upload is off or unreachable. */
+function useCloudCount(signedIn: boolean): number | null {
   const [count, setCount] = useState<number | null>(null);
   useEffect(() => {
+    if (!signedIn) return;
     let stop = false;
     const load = () =>
       fetch("/api/scripts", { cache: "no-store" })
@@ -85,13 +80,55 @@ function useCloudCount(): number | null {
       clearInterval(t);
       window.removeEventListener(CLOUD_CHANGED, load);
     };
-  }, []);
-  return count;
+  }, [signedIn]);
+  return signedIn ? count : null;
+}
+
+/** Who is signed in, with Sign out; or a Sign in link and what an account is for. */
+function Account({ onNavigate }: { onNavigate?: () => void }) {
+  const router = useRouter();
+  const { data: session, isPending } = authClient.useSession();
+
+  if (isPending) return <p className="h-[52px]" aria-hidden />;
+  if (!session) {
+    return (
+      <div>
+        <Link
+          href="/login"
+          onClick={onNavigate}
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-500"
+        >
+          Sign in
+        </Link>
+        <p className="mt-2">Browser tools work without an account. Sign in for cloud upload and server-side run.</p>
+      </div>
+    );
+  }
+  return (
+    <div>
+      <p className="truncate font-medium text-zinc-700 dark:text-zinc-300" title={session.user.email}>
+        {session.user.email}
+      </p>
+      <button
+        type="button"
+        onClick={async () => {
+          await authClient.signOut();
+          router.push("/");
+          router.refresh();
+        }}
+        className="-mx-2 mt-1 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100"
+      >
+        {icon(<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />)}
+        Sign out
+      </button>
+    </div>
+  );
 }
 
 function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const cloudCount = useCloudCount();
+  const { data: session } = authClient.useSession();
+  const cloudCount = useCloudCount(Boolean(session));
   return (
     <nav className="flex h-full flex-col px-3.5 py-4">
       <Link href="/" onClick={onNavigate} className="flex items-center gap-2.5 px-2 pb-5">
@@ -127,26 +164,21 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     {cloudCount}
                   </span>
                 )}
-                {item.badge === "ai" && (
-                  <span className="ml-auto rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] text-violet-700 dark:bg-violet-950 dark:text-violet-300">
-                    AI
-                  </span>
-                )}
               </Link>
             );
           })}
         </div>
       ))}
       <div className="mt-auto border-t border-zinc-200 px-2.5 pt-3.5 text-xs leading-relaxed text-zinc-500 dark:border-zinc-800">
-        <form action={logout}>
-          <button
-            type="submit"
-            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 -mx-2 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-100"
-          >
-            {icon(<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" />)}
-            Sign out
-          </button>
-        </form>
+        <Account onNavigate={onNavigate} />
+        <p className="mt-3 flex gap-3">
+          <Link href="/privacy" onClick={onNavigate} className="hover:text-zinc-900 hover:underline dark:hover:text-zinc-100">
+            Privacy
+          </Link>
+          <Link href="/terms" onClick={onNavigate} className="hover:text-zinc-900 hover:underline dark:hover:text-zinc-100">
+            Terms
+          </Link>
+        </p>
       </div>
     </nav>
   );

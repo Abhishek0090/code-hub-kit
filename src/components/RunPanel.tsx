@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Language } from "@/lib/languages";
+import { track } from "@/lib/analytics";
 import { runCode, type RunResult } from "@/lib/runner";
 import { useServerStatus } from "@/lib/useServerStatus";
 
@@ -30,6 +31,7 @@ export default function RunPanel({ language, getCode }: { language: Language; ge
     const r = await runCode(language, getCode(), stdin, { onStdout: push("out"), onStderr: push("err") }, Boolean(status?.piston));
     setResult(r);
     setRunning(false);
+    track("Code run", { language: language.id, where: r.where, ok: r.exitCode === 0 });
   }
 
   return (

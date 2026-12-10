@@ -6,14 +6,16 @@
 npx tsc --noEmit   # types
 npm run lint       # ESLint, including the React Compiler rules
 npm run build      # catches prerender problems that dev mode doesn't
-npm run selftest   # Project to Script end to end
+npm run selftest   # Project to Script end to end, plus the account, site and monitoring rules
+npm run e2e        # Playwright in a real browser against a built copy (see 13-monitoring-and-e2e.md)
 ```
 
 ### `npm run selftest` (`scripts/selftest.ts`)
 
-First runs the sign-in checks (`authChecks`): the right and wrong username and password, a fresh session, a session
-with a changed expiry, an expired one, one signed with another secret or for another username, and every
-not-configured case (missing variable, short secret). Nobody may sign in while auth is not set up.
+First runs the account checks (`accountChecks`): every not-configured case (missing `MONGODB_URI`, missing or short
+`AUTH_SECRET`, missing `BETTER_AUTH_URL` in production, no sign-in method), which providers turn on from which
+variables, the `AUTH_EMAIL_SIGNUP` rule (email sign-up is on in development and off in production unless opted in),
+how the limit variables are parsed (bad values fall back to the defaults), and the retry wording (`waitText`).
 
 Then builds a fixture project with the awkward cases, and for every script format (Node, Bash, PowerShell when
 available), as a single script and as parts run in reverse order, it runs the script in an empty folder and compares
@@ -36,20 +38,24 @@ Run it against a real project with `npm run selftest -- ../some-project`.
 
 ## Manual browser checklist
 
-Set `AUTH_USERNAME`, `AUTH_PASSWORD` and `AUTH_SECRET` in `.env.local`, run `npm run dev` and check each tool.
+Set `MONGODB_URI` and `AUTH_SECRET` in `.env.local` (in development email sign-up works without OAuth keys), run
+`npm run dev` and check each tool.
 
 | Tool | Check |
 | --- | --- |
 | Project to Script | Pick a folder; `node_modules` shows under "Left out"; generate; run the downloaded `.mjs` in an empty folder; it prints "All N files verified" |
-| Sign-in | Signed out, any page goes to `/login?next=...`; a wrong password shows an error; the right one lands on the page you asked for; Sign out returns to `/login`; `curl localhost:3000/api/status` answers 401 |
-| Sign-in | Remove `AUTH_SECRET`, restart: the login form says what to set and nobody gets in |
+| Public pages | Signed out, `/`, `/project`, `/run`, `/convert/format` and `/convert/image` open; the sidebar shows "Sign in" |
+| Sign-in | Signed out, `/upload` and `/scripts` go to `/login?next=...`; `curl localhost:3000/api/scripts` answers 401; a wrong password shows an error; the right one lands on the page you asked for; Sign out ends the session |
+| Sign-in | Remove `AUTH_SECRET`, restart: the login page says what to set and nobody gets in |
+| Sign-in | With real GitHub or Google keys: "Continue with ..." round-trips back to the page you asked for. Not covered by any automated test |
+| Private uploads | Two accounts: an upload from the first is missing from the second's list, and its code gives 404 |
+| Limits | Set `RUN_HOURLY_LIMIT=2` and `PISTON_URL` to any address: the third server-side run answers 429 with "Try again in ..."; a different account still works |
 | Uploaded Files | Upload a generated script (needs `MONGODB_URI`); Download... opens a choice. Project folder (Chrome or Edge) writes the project into `<slug>` inside the folder you pick; Project as .zip saves `<slug>.zip`; Script only saves the script as before. Delete after download removes it from the list |
 | Run Code | JavaScript, TypeScript and Python print "Hello, world!"; the first Python run takes a few seconds; `while True: pass` stops after 15 seconds |
 | Run Code | Go without `PISTON_URL` explains how to set it up |
-| AI Code Convert | Without a key: the notice shows and Convert is disabled. With a key: Python to TypeScript streams in; Stop works |
 | Format Convert | JSON to YAML converts the sample as you type; invalid JSON shows an error |
 | Image Convert | Trace a logo PNG to SVG and download it; export an SVG at 4x and check the pixel size |
 | Layout | At phone width the menu button opens the sidebar; dark and light mode both read well |
 
-During development, an automated Playwright run in Microsoft Edge covered the three in-browser runners, the Piston notice, the format and image converters, and the AI no-key notice. That
+During development, an automated Playwright run in Microsoft Edge covered the three in-browser runners, the Piston notice, the format and image converters. That
 script isn't in the repo (it would add a Playwright dependency), so use the table above for the full pass.

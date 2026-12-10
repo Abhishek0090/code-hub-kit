@@ -23,7 +23,8 @@ const PART_BYTES = 90 * 1024;
 const EARLIER_NAMES = ["code-to-script"];
 /** Files earlier versions shipped and this one doesn't. The update script deletes them if present. */
 const OBSOLETE = [
-  "src/app/page.tsx", // moved to src/app/(tools)/page.tsx; both would claim "/"
+  "src/app/page.tsx", // earlier home page; the landing page in src/app/(site)/ now owns "/"
+  "src/app/(tools)/page.tsx", // Project to Script moved to /project; this would clash with the landing page at "/"
   "src/server/rooms.ts", // moved to relay/rooms.ts, which is now gone too
   // Live Codeshare was removed, along with its WebSocket server and relay.
   "server.ts",
@@ -38,6 +39,10 @@ const OBSOLETE = [
   "src/app/(tools)/codeshare/page.tsx",
   "src/app/(tools)/codeshare/[room]/page.tsx",
   "docs/05-live-codeshare.md",
+  // AI Code Convert was removed (it needed an Anthropic key).
+  "src/app/api/convert/route.ts",
+  "src/app/(tools)/convert/ai/page.tsx",
+  "src/app/(tools)/convert/ai/layout.tsx",
 ];
 
 const kb = (s: GeneratedScript) => `${Math.round(s.content.length / 1024)} KB`;
@@ -82,7 +87,7 @@ async function main() {
   const howTo = `# Code Hub - set up or update on another machine
 
 Code Hub is a developer dashboard: Project to Script, Upload Files and Uploaded Files (hand files to another
-device through MongoDB), Run Code, AI Code Convert, Format Convert and PNG / SVG Convert. How the code works is
+device through MongoDB), Run Code, Format Convert and PNG / SVG Convert. How the code works is
 documented in \`docs/README.md\` (included in these scripts).
 
 These scripts contain the whole project (${packed.length} files, compressed). Generated ${date} with \`npm run share\`.
@@ -106,18 +111,40 @@ npm run dev
 Then open http://localhost:3000. Needs Node.js 20.9 or newer to run the app (\`node -v\`). For production run
 \`npm run build\` then \`npm start\` on a Node host, or deploy to Vercel (see \`docs/02-getting-started.md\`).
 
-### Sign-in (required)
+### Accounts (for cloud upload and server-side run)
 
-Every page asks you to sign in first, and nobody can until you set these in \`.env.local\` (copy \`.env.example\`)
-and restart. They are never in the project files:
+The browser tools (Project to Script, Format Convert, PNG / SVG Convert, in-browser Run Code) need no setup. Cloud
+upload and server-side Run Code need an account. Set these in \`.env.local\` (copy
+\`.env.example\`) and restart. They are never in the project files:
 
-- \`AUTH_USERNAME\` and \`AUTH_PASSWORD\`: the one login.
-- \`AUTH_SECRET\`: a random string of 16 or more characters. It signs the login cookie.
+- \`MONGODB_URI\`: your MongoDB Atlas connection string. Accounts and uploads are stored here. If the host can't be
+  found (\`querySrv ECONNREFUSED\`), add \`MONGODB_DNS_SERVERS=8.8.8.8,1.1.1.1\`.
+- \`AUTH_SECRET\`: a random string of 32 or more characters. It signs sessions.
   \`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"\` makes one.
+- \`BETTER_AUTH_URL\`: the site's public address (required in production), e.g. https://codehub.example.com.
+- \`GITHUB_CLIENT_ID\` and \`GITHUB_CLIENT_SECRET\`, and/or \`GOOGLE_CLIENT_ID\` and \`GOOGLE_CLIENT_SECRET\`: turn on
+  "Continue with GitHub / Google". The callback URL is \`<BETTER_AUTH_URL>/api/auth/callback/github\` (or \`/google\`).
+
+In development, email and password sign-up also works, so you can try the app without OAuth keys.
+
+### Public site (before you launch)
+
+The landing page, privacy policy and terms are part of the app. Set these before \`npm run build\`, because the pages
+are built with them:
+
+- \`BETTER_AUTH_URL\`: also the base of every canonical link, the sitemap and the social card.
+- \`SITE_OPERATOR\`: who runs the site, as the privacy policy and terms name them.
+- \`CONTACT_EMAIL\`: where privacy requests go. Shown in the footer and the legal pages.
+
+Until the last two are set, the legal pages show a warning. Have a lawyer read the privacy policy and terms first.
+
+Optional, also read at build time: \`NEXT_PUBLIC_PLAUSIBLE_DOMAIN\` (cookie-free visit statistics) and
+\`NEXT_PUBLIC_SENTRY_DSN\` (error reports without code or files). Both are off unless set.
+
+Tests: \`npx playwright install chromium\`, then \`npm run e2e\`.
 
 ### Optional keys
 
-- \`ANTHROPIC_API_KEY\`: turns on AI Code Convert.
 - \`PISTON_URL\`: your own Piston server (https://github.com/engineer-man/piston) for Java, C, C++, Go, Rust and
   more. JavaScript, TypeScript and Python run in the browser without it.
 

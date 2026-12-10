@@ -5,7 +5,11 @@ scripts on Project to Script and choose **Upload to cloud**. On the second, open
 and choose **Download...**. The download is checked with SHA-256, then the upload is deleted. **Upload Files** does
 the same for any files, which download as they are.
 
-It is off until `MONGODB_URI` is set. Without it the upload panel and the page explain how to turn it on.
+Uploads are private to the account that made them. Sign in with the same account on the second device. Another
+account can't list, download or delete your upload, even with its code (the API answers 404).
+
+It is off until `MONGODB_URI` is set, and it needs sign-in to be set up too (see 05-authentication.md). Without them
+the upload panel and the page explain how to turn it on.
 
 ## Setup
 
@@ -28,14 +32,18 @@ The first request creates the indexes. No other setup is needed.
 
 | Limit | Value | Where |
 | --- | --- | --- |
-| Storage | 512 MB (Atlas free tier). `CLOUD_STORAGE_MB` changes it for a paid cluster. | `DEFAULT_STORAGE_MB` in `shared.ts` |
-| Usable share | 90% of storage. Uploads are refused past it (HTTP 507), leaving room for BSON and index overhead. | `STORAGE_HEADROOM` |
-| Per upload | 50 MB for all script files together (HTTP 413) | `MAX_UPLOAD_BYTES` |
+| Platform storage | 512 MB (Atlas free tier). `CLOUD_STORAGE_MB` changes it for a paid cluster. | `DEFAULT_STORAGE_MB` in `shared.ts` |
+| Usable share | 90% of platform storage. Uploads are refused past it (HTTP 507), leaving room for BSON and index overhead. | `STORAGE_HEADROOM` |
+| Per account | 100 MB of stored uploads (HTTP 413 past it). `USER_QUOTA_MB` changes it. | `LIMITS.userQuotaBytes` in `limits.ts` |
+| Uploads kept | 30 per account at a time (HTTP 409). `MAX_UPLOADS_KEPT` changes it. | `LIMITS.maxUploadsKept` |
+| Upload rate | 20 new uploads an hour per account (HTTP 429). `UPLOADS_HOURLY_LIMIT` changes it. | `LIMITS.uploadsPerHour` |
+| Per upload | 50 MB for all script files together, or the account's quota if that is smaller (HTTP 413) | `MAX_UPLOAD_BYTES` |
 | Kept for | 72 hours if nobody downloads it | `KEEP_HOURS` |
 | Unfinished upload | Deleted after 60 minutes | `PENDING_MINUTES` |
 
-Storage in use is read from `dbStats` (`dataSize + indexSize`), the same figure Atlas counts against the free tier.
-The Uploaded Files page and the upload panel show it as a bar.
+The space bar shows the signed-in account's own use against its quota. Platform storage is read from `dbStats`
+(`dataSize + indexSize`), the same figure Atlas counts against the free tier. The bar's limit is the smaller of the
+account quota and what the platform has left.
 
 ## How it works
 
@@ -52,9 +60,12 @@ GET    /api/scripts/CODE/chunks/F/S      -> raw bytes
 DELETE /api/scripts/CODE                 -> upload and its chunks
 ```
 
+Every route starts with `requireUser()`: no session gives 401, and every query filters on the caller's `owner`, so
+someone else's code gives 404, not 403.
+
 | Collection | Holds |
 | --- | --- |
-| `uploads` | One document per upload. `_id` is the 6-character code. Reference name, project name, file list with sizes and SHA-256, status, `expiresAt`. |
+| `uploads` | One document per upload. `_id` is the 6-character code. `owner` (the account's user id), reference name, project name, file list with sizes and SHA-256, status, `expiresAt`. |
 | `chunks` | One document per 2 MB chunk: `_id` `CODE:file:seq`, the bytes, `expiresAt`. |
 
 Both collections have a TTL index on `expiresAt`, so MongoDB removes expired documents on its own (about once a

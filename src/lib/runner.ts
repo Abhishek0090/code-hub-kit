@@ -151,6 +151,13 @@ async function runOnServer(lang: Language, code: string, stdin: string, cb: RunC
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ language: lang.piston, file: `main.${lang.ext}`, code, stdin }),
   });
+  if (res.status === 401) {
+    cb.onStderr(
+      `Sign in to run ${lang.label} on the server. JavaScript, TypeScript and Python run in your browser without an account.
+`,
+    );
+    return 1;
+  }
   const data = (await res.json()) as { stdout?: string; stderr?: string; exitCode?: number; error?: string };
   if (!res.ok || data.error) {
     cb.onStderr((data.error ?? `Server error ${res.status}`) + "\n");

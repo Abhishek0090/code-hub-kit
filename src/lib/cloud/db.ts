@@ -1,5 +1,6 @@
-import dns from "node:dns";
-import { MongoClient, type Binary, type Collection, type Db } from "mongodb";
+import { type Binary, type Collection, type Db } from "mongodb";
+import { LIMITS } from "../limits";
+import { mongoDb } from "../mongo";
 import {
   DEFAULT_STORAGE_MB,
   MAX_UPLOAD_BYTES,
@@ -9,10 +10,12 @@ import {
   type CloudUpload,
 } from "./shared";
 
-/** Server only. One connection pool per process; dev hot reloads reuse it through globalThis. */
+/** Server only. The connection pool is shared with accounts and rate limits (see ../mongo.ts). */
 
 export interface UploadDoc {
   _id: string;
+  /** Id of the account that made the upload. Only the owner can list, download or delete it. */
+  owner: string;
   name: string;
   project: string;
   files: CloudFile[];
@@ -32,31 +35,27 @@ export interface ChunkDoc {
   expiresAt: Date;
 }
 
-const g = globalThis as { __codeHubMongo?: Promise<Db> };
+const g = globalThis as { __codeHubIndexes?: Promise<Db> };
 
 export const cloudConfigured = () => Boolean(process.env.MONGODB_URI);
 
+/** The database, with indexes created once per process. */
 function db(): Promise<Db> {
-  g.__codeHubMongo ??= (async () => {
-    // mongodb+srv:// needs an SRV DNS lookup, which some local resolvers refuse (querySrv ECONNREFUSED).
-    // Opt-in only: this sends the lookup of your cluster's host name to the DNS servers you list.
-    const dnsServers = (process.env.MONGODB_DNS_SERVERS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    if (dnsServers.length) dns.setServers(dnsServers);
-    const client = new MongoClient(process.env.MONGODB_URI!, { maxPoolSize: 5, serverSelectionTimeoutMS: 8000 });
-    await client.connect();
-    const d = client.db(process.env.MONGODB_DB || "codehub");
+  g.__codeHubIndexes ??= (async () => {
+    const d = mongoDb();
     // TTL indexes: MongoDB deletes expired uploads and chunks on its own (checked about once a minute).
     await Promise.all([
       d.collection("uploads").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+      d.collection("uploads").createIndex({ owner: 1, status: 1, createdAt: -1 }),
       d.collection("chunks").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
       d.collection("chunks").createIndex({ upload: 1, file: 1, seq: 1 }),
     ]);
     return d;
   })().catch((err) => {
-    g.__codeHubMongo = undefined;
+    g.__codeHubIndexes = undefined;
     throw err;
   });
-  return g.__codeHubMongo;
+  return g.__codeHubIndexes;
 }
 
 export async function collections(): Promise<{ uploads: Collection<UploadDoc>; chunks: Collection<ChunkDoc> }> {
@@ -64,16 +63,31 @@ export async function collections(): Promise<{ uploads: Collection<UploadDoc>; c
   return { uploads: d.collection<UploadDoc>("uploads"), chunks: d.collection<ChunkDoc>("chunks") };
 }
 
-/** Storage as Atlas counts it (dataSize + indexSize from dbStats), against the configured limit. */
-export async function storage(): Promise<CloudStorage> {
+/**
+ * Space as one account sees it: what it has used, and what it may still use. The cap is the smaller of the account's
+ * own quota and what is left on the whole cluster (Atlas counts dataSize + indexSize from dbStats against its plan).
+ */
+export async function storage(owner: string): Promise<CloudStorage> {
   const d = await db();
   const stats = await d.stats();
-  const limit = (Number(process.env.CLOUD_STORAGE_MB) || DEFAULT_STORAGE_MB) * 1024 * 1024;
+  const platformLimit = (Number(process.env.CLOUD_STORAGE_MB) || DEFAULT_STORAGE_MB) * 1024 * 1024;
+  const platformUsed = Number(stats.dataSize ?? 0) + Number(stats.indexSize ?? 0);
+  const platformRoom = Math.max(0, Math.floor(platformLimit * STORAGE_HEADROOM) - platformUsed);
+
+  const [mine] = await d
+    .collection<UploadDoc>("uploads")
+    .aggregate<{ bytes: number }>([
+      { $match: { owner, expiresAt: { $gt: new Date() } } },
+      { $group: { _id: null, bytes: { $sum: "$size" } } },
+    ])
+    .toArray();
+  const used = mine?.bytes ?? 0;
+  const quota = LIMITS.userQuotaBytes();
   return {
-    used: Number(stats.dataSize ?? 0) + Number(stats.indexSize ?? 0),
-    usable: Math.floor(limit * STORAGE_HEADROOM),
-    limit,
-    maxUpload: Math.min(MAX_UPLOAD_BYTES, limit),
+    used,
+    usable: Math.min(quota, used + platformRoom),
+    limit: quota,
+    maxUpload: Math.min(MAX_UPLOAD_BYTES, quota),
   };
 }
 

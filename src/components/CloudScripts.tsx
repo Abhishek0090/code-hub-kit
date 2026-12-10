@@ -1,5 +1,6 @@
 "use client";
 
+import { track } from "@/lib/analytics";
 import { zipSync } from "fflate";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -193,6 +194,7 @@ export default function CloudScripts() {
    * result was saved or written.
    */
   async function download(upload: CloudUpload, mode: Mode) {
+    track("Cloud download", { mode });
     setChoice(null);
     setRowError(null);
     setNotice(null);
@@ -357,12 +359,12 @@ export default function CloudScripts() {
             max {storage ? formatBytes(storage.maxUpload) : "-"} per upload
           </p>
         </Stat>
-        <Stat label="Cloud space" value={storage ? `${Math.round(usedPct)}%` : "-"}>
+        <Stat label="Your space" value={storage ? `${Math.round(usedPct)}%` : "-"}>
           {storage && (
             <>
               <Bar pct={usedPct} tone={usedPct > 85 ? "bg-red-500" : usedPct > 60 ? "bg-amber-500" : "bg-blue-600"} />
               <p className="mt-1.5 text-xs text-zinc-500 tabular-nums">
-                {formatBytes(storage.used)} of {formatBytes(storage.usable)} usable ({formatBytes(storage.limit)} plan)
+                {formatBytes(storage.used)} of your {formatBytes(storage.usable)}
               </p>
             </>
           )}

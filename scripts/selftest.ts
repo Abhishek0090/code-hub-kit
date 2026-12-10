@@ -14,7 +14,10 @@ import { classify } from "../src/lib/pack/filters";
 import { generateScripts, loadFiles } from "../src/lib/pack/generate";
 import type { ScriptFormat } from "../src/lib/pack/types";
 import { unpackScripts } from "../src/lib/pack/unpack";
-import { authConfigError, checkCredentials, createSession, verifySession } from "../src/lib/auth";
+import { authConfigError, authProviders } from "../src/lib/auth";
+import { LIMITS, waitText } from "../src/lib/limits";
+import { sentryOptions } from "../src/lib/monitoring";
+import { analyticsOn, contactEmail, errorReportsOn, legalGaps, operatorName, PUBLIC_PATHS, siteUrl, TOOLS } from "../src/lib/site";
 import { readProject } from "./read-project";
 
 const root = mkdtempSync(join(tmpdir(), "c2s-test-"));
@@ -96,53 +99,127 @@ function sameTree(expected: Map<string, Buffer>, dir: string): string[] {
   return problems;
 }
 
-/** Sign-in rules (src/lib/auth.ts). The environment is set here and restored afterwards. */
-async function authChecks() {
-  const names = ["AUTH_USERNAME", "AUTH_PASSWORD", "AUTH_SECRET"];
+/** Account setup rules (src/lib/auth.ts) and limit settings (src/lib/limits.ts). The environment is restored afterwards. */
+async function accountChecks() {
+  const names = [
+    "MONGODB_URI", "AUTH_SECRET", "BETTER_AUTH_URL", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET",
+    "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "NODE_ENV", "AUTH_EMAIL_SIGNUP", "RUN_HOURLY_LIMIT", "USER_QUOTA_MB",
+  ];
   const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
-  const set = (env: Record<string, string | undefined>) => {
+  const env = process.env as Record<string, string | undefined>;
+  const set = (values: Record<string, string | undefined>) => {
     for (const n of names) {
-      if (env[n] === undefined) delete process.env[n];
-      else process.env[n] = env[n];
+      if (values[n] === undefined) delete env[n];
+      else env[n] = values[n];
     }
   };
-  const good = { AUTH_USERNAME: "tester", AUTH_PASSWORD: "correct horse", AUTH_SECRET: "s".repeat(32) };
+  const secret = "s".repeat(32);
+  const dev = { MONGODB_URI: "mongodb://localhost", AUTH_SECRET: secret, NODE_ENV: "development" };
+  const live = { ...dev, NODE_ENV: "production", BETTER_AUTH_URL: "https://hub.example.com", GITHUB_CLIENT_ID: "id", GITHUB_CLIENT_SECRET: "secret" };
 
-  set(good);
-  check(authConfigError() === null, "auth: configured when all three variables are set");
-  check(await checkCredentials("tester", "correct horse"), "auth: right username and password accepted");
-  check(await checkCredentials("  tester ", "correct horse"), "auth: spaces around the username ignored");
-  check(!(await checkCredentials("tester", "Correct horse")), "auth: wrong password refused");
-  check(!(await checkCredentials("someone", "correct horse")), "auth: wrong username refused");
+  set(dev);
+  check(authConfigError() === null, "accounts: development works with just MONGODB_URI and AUTH_SECRET (email sign-up)");
+  check(authProviders().email && !authProviders().github, "accounts: email sign-up is on in development");
+  set({ ...dev, MONGODB_URI: undefined });
+  check(/MONGODB_URI/.test(authConfigError() ?? ""), "accounts: missing MONGODB_URI is reported");
+  set({ ...dev, AUTH_SECRET: undefined });
+  check(/AUTH_SECRET/.test(authConfigError() ?? ""), "accounts: missing AUTH_SECRET is reported");
+  set({ ...dev, AUTH_SECRET: "short" });
+  check(/too short/.test(authConfigError() ?? ""), "accounts: a short AUTH_SECRET is refused");
 
-  const session = await createSession();
-  check(await verifySession(session), "auth: a fresh session verifies");
-  const [expires, signature] = session.split(".");
-  check(!(await verifySession(`${Number(expires) + 1}.${signature}`)), "auth: a session with a changed expiry is refused");
-  check(!(await verifySession(`${Date.now() - 1000}.${signature}`)), "auth: an expired session is refused");
-  check(!(await verifySession(undefined)) && !(await verifySession("garbage")), "auth: missing or malformed session refused");
-  set({ ...good, AUTH_SECRET: "t".repeat(32) });
-  check(!(await verifySession(session)), "auth: a session signed with another secret is refused");
-  set({ ...good, AUTH_USERNAME: "someone" });
-  check(!(await verifySession(session)), "auth: a session for another username is refused");
+  set(live);
+  check(authConfigError() === null, "accounts: production works with GitHub, a secret and BETTER_AUTH_URL");
+  check(!authProviders().email && authProviders().github && !authProviders().google, "accounts: email sign-up is off in production");
+  set({ ...live, AUTH_EMAIL_SIGNUP: "on" });
+  check(authProviders().email, "accounts: AUTH_EMAIL_SIGNUP=on turns email sign-up on in production");
+  set({ ...live, GITHUB_CLIENT_ID: undefined, GITHUB_CLIENT_SECRET: undefined, AUTH_EMAIL_SIGNUP: "on" });
+  check(authConfigError() === null, "accounts: a private copy can run on email sign-up alone");
+  set({ ...live, BETTER_AUTH_URL: undefined });
+  check(/BETTER_AUTH_URL/.test(authConfigError() ?? ""), "accounts: production without BETTER_AUTH_URL is refused");
+  set({ ...live, GITHUB_CLIENT_ID: undefined });
+  check(/No sign-in method/.test(authConfigError() ?? ""), "accounts: production with no GitHub or Google login is refused");
+  set({ ...live, GITHUB_CLIENT_ID: undefined, GITHUB_CLIENT_SECRET: undefined, GOOGLE_CLIENT_ID: "g", GOOGLE_CLIENT_SECRET: "gs" });
+  check(authConfigError() === null && authProviders().google, "accounts: Google alone is enough");
 
-  set({ ...good, AUTH_SECRET: undefined });
-  check(/AUTH_SECRET/.test(authConfigError() ?? ""), "auth: missing AUTH_SECRET is reported");
-  check(!(await checkCredentials("tester", "correct horse")), "auth: nobody signs in while auth is not set up");
-  set(good);
-  const live = await createSession();
-  set({ ...good, AUTH_SECRET: undefined });
-  check(!(await verifySession(live)), "auth: no session is accepted while auth is not set up");
-  set({ ...good, AUTH_SECRET: "short" });
-  check(/too short/.test(authConfigError() ?? ""), "auth: a short AUTH_SECRET is refused");
-  set({ ...good, AUTH_PASSWORD: undefined });
-  check(/AUTH_PASSWORD/.test(authConfigError() ?? ""), "auth: missing AUTH_PASSWORD is reported");
+  set({});
+  check(LIMITS.runPerHour() === 60 && LIMITS.userQuotaBytes() === 100 * 1024 * 1024, "limits: defaults are 60 server runs an hour and 100 MB");
+  set({ RUN_HOURLY_LIMIT: "5", USER_QUOTA_MB: "250" });
+  check(LIMITS.runPerHour() === 5 && LIMITS.userQuotaBytes() === 250 * 1024 * 1024, "limits: environment variables override them");
+  set({ RUN_HOURLY_LIMIT: "abc", USER_QUOTA_MB: "-3" });
+  check(LIMITS.runPerHour() === 60 && LIMITS.userQuotaBytes() === 100 * 1024 * 1024, "limits: a bad value falls back to the default");
+  check(waitText(30) === "30 seconds" && waitText(600) === "10 minutes" && waitText(3900) === "65 minutes" && waitText(7500) === "2 hours 5 minutes", "limits: wait times read naturally");
 
   set(saved);
 }
 
+/** Public site facts (src/lib/site.ts): the URL fallback, the legal-page warning and what the sitemap lists. */
+function siteChecks() {
+  const names = ["BETTER_AUTH_URL", "SITE_OPERATOR", "CONTACT_EMAIL"];
+  const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+  const env = process.env as Record<string, string | undefined>;
+  const set = (values: Record<string, string | undefined>) => {
+    for (const n of names) {
+      if (values[n] === undefined) delete env[n];
+      else env[n] = values[n];
+    }
+  };
+
+  set({});
+  check(siteUrl().href === "http://localhost:3000/", "site: with no BETTER_AUTH_URL the base is localhost");
+  check(legalGaps().join() === "SITE_OPERATOR,CONTACT_EMAIL", "site: both missing legal details are named");
+  set({ BETTER_AUTH_URL: "not a url" });
+  check(siteUrl().href === "http://localhost:3000/", "site: a bad BETTER_AUTH_URL falls back instead of crashing the build");
+  set({ BETTER_AUTH_URL: "https://hub.example.com", SITE_OPERATOR: "  Example Ltd ", CONTACT_EMAIL: "" });
+  check(siteUrl().origin === "https://hub.example.com" && operatorName() === "Example Ltd", "site: the URL is used and the operator is trimmed");
+  check(contactEmail() === null && legalGaps().join() === "CONTACT_EMAIL", "site: an empty CONTACT_EMAIL counts as missing");
+  set({ SITE_OPERATOR: "Example Ltd", CONTACT_EMAIL: "hi@example.com" });
+  check(legalGaps().length === 0, "site: nothing is reported once both are set");
+
+  check(!PUBLIC_PATHS.some((p) => ["/login", "/upload", "/scripts"].includes(p)), "site: the sitemap leaves out account pages");
+  check(["/", "/project", "/privacy", "/terms"].every((p) => PUBLIC_PATHS.includes(p)), "site: the sitemap lists the landing, Project to Script and legal pages");
+  check(new Set(TOOLS.map((t) => t.href)).size === TOOLS.length, "site: every tool has its own address");
+  set(saved);
+}
+
+/** Error reporting must not carry people's code: the Sentry options (src/lib/monitoring.ts) are checked for what they switch off. */
+function monitoringChecks() {
+  const saved = { dsn: process.env.NEXT_PUBLIC_SENTRY_DSN, plausible: process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN };
+  const env = process.env as Record<string, string | undefined>;
+  delete env.NEXT_PUBLIC_SENTRY_DSN;
+  delete env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN;
+  check(!errorReportsOn() && !analyticsOn() && sentryOptions().dsn === undefined, "monitoring: Sentry and Plausible are off until their variables are set");
+  env.NEXT_PUBLIC_SENTRY_DSN = "https://key@o1.ingest.sentry.io/2";
+  env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN = "hub.example.com";
+  check(errorReportsOn() && analyticsOn(), "monitoring: setting the variables turns them on");
+
+  const o = sentryOptions();
+  const d = o.dataCollection;
+  check(d?.userInfo === false && d?.cookies === false && d?.httpHeaders === false, "monitoring: no user details, cookies or headers are collected");
+  check(Array.isArray(d?.httpBodies) && d.httpBodies.length === 0, "monitoring: no request or response bodies are collected (pasted code lives there)");
+  check(d?.stackFrameVariables === false && d?.urlQueryParams === false && d?.databaseQueryData === false, "monitoring: no variable values, query strings or database data");
+  check(!("replaysSessionSampleRate" in o) && !("replaysOnErrorSampleRate" in o), "monitoring: Session Replay is not configured (it would record the editor)");
+
+  const scrubbed = o.beforeSend?.(
+    {
+      user: { email: "a@b.c" },
+      request: { url: "https://hub.example.com/scripts?next=/x#y", data: "const secret = 1", cookies: { a: "b" }, headers: { cookie: "x" }, query_string: "next=/x" },
+    } as never,
+    {},
+  ) as { user?: unknown; request?: { url?: string; data?: unknown; cookies?: unknown; headers?: unknown; query_string?: unknown } } | null;
+  check(
+    !!scrubbed && scrubbed.user === undefined && scrubbed.request?.data === undefined && scrubbed.request?.cookies === undefined && scrubbed.request?.headers === undefined && scrubbed.request?.query_string === undefined,
+    "monitoring: an event loses its user, body, cookies, headers and query string before it is sent",
+  );
+  check(scrubbed?.request?.url === "https://hub.example.com/scripts", "monitoring: the page address keeps its path and loses ?query and #fragment");
+
+  if (saved.dsn === undefined) delete env.NEXT_PUBLIC_SENTRY_DSN; else env.NEXT_PUBLIC_SENTRY_DSN = saved.dsn;
+  if (saved.plausible === undefined) delete env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN; else env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN = saved.plausible;
+}
+
 async function main() {
-  await authChecks();
+  await accountChecks();
+  siteChecks();
+  monitoringChecks();
   const source = process.argv[2] ? resolve(process.argv[2]) : join(root, "source");
   if (!process.argv[2]) makeFixture(source);
   const { files: all, emptyDirs } = readProject(source);

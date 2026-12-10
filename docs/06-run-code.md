@@ -79,7 +79,7 @@ Syntax errors are reported as "TypeScript error: ...".
 
 Nothing is logged or stored.
 
-`/api/status` reports whether `PISTON_URL` (and `ANTHROPIC_API_KEY`) are set. It calls `connection()` so Next.js
+`/api/status` reports whether `PISTON_URL` (and `MONGODB_URI`, and whether sign-in is set up) are set. It calls `connection()` so Next.js
 reads the environment on every request instead of baking it in at build time. The UI fetches it once per page load
 through `useServerStatus`.
 
