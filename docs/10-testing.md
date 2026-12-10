@@ -6,8 +6,7 @@
 npx tsc --noEmit   # types
 npm run lint       # ESLint, including the React Compiler rules
 npm run build      # catches prerender problems that dev mode doesn't
-npm run selftest   # Project to Script end to end, plus the account, site and monitoring rules
-npm run e2e        # Playwright in a real browser against a built copy (see 13-monitoring-and-e2e.md)
+npm run selftest   # Project to Script end to end, plus the account, access and site rules
 ```
 
 ### `npm run selftest` (`scripts/selftest.ts`)
@@ -44,7 +43,7 @@ Set `MONGODB_URI` and `AUTH_SECRET` in `.env.local` (in development email sign-u
 | Tool | Check |
 | --- | --- |
 | Project to Script | Pick a folder; `node_modules` shows under "Left out"; generate; run the downloaded `.mjs` in an empty folder; it prints "All N files verified" |
-| Public pages | Signed out, `/`, `/project`, `/run`, `/convert/format` and `/convert/image` open; the sidebar shows "Sign in" |
+| Public pages | With `SIGN_IN_MANDATORY=no`, signed out, `/`, `/project`, `/run`, `/convert/format` and `/convert/image` open and the sidebar shows "Sign in". With the default, only `/`, `/privacy`, `/terms` and `/login` open and the tools redirect to `/login` |
 | Sign-in | Signed out, `/upload` and `/scripts` go to `/login?next=...`; `curl localhost:3000/api/scripts` answers 401; a wrong password shows an error; the right one lands on the page you asked for; Sign out ends the session |
 | Sign-in | Remove `AUTH_SECRET`, restart: the login page says what to set and nobody gets in |
 | Sign-in | With real GitHub or Google keys: "Continue with ..." round-trips back to the page you asked for. Not covered by any automated test |
@@ -57,5 +56,5 @@ Set `MONGODB_URI` and `AUTH_SECRET` in `.env.local` (in development email sign-u
 | Image Convert | Trace a logo PNG to SVG and download it; export an SVG at 4x and check the pixel size |
 | Layout | At phone width the menu button opens the sidebar; dark and light mode both read well |
 
-During development, an automated Playwright run in Microsoft Edge covered the three in-browser runners, the Piston notice, the format and image converters. That
-script isn't in the repo (it would add a Playwright dependency), so use the table above for the full pass.
+There is no automated browser test in the repo (it would add Playwright and a test database as dependencies), so use the
+table above for the full pass.

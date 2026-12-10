@@ -16,8 +16,8 @@ import type { ScriptFormat } from "../src/lib/pack/types";
 import { unpackScripts } from "../src/lib/pack/unpack";
 import { authConfigError, authProviders } from "../src/lib/auth";
 import { LIMITS, waitText } from "../src/lib/limits";
-import { sentryOptions } from "../src/lib/monitoring";
-import { analyticsOn, contactEmail, errorReportsOn, legalGaps, operatorName, PUBLIC_PATHS, siteUrl, TOOLS } from "../src/lib/site";
+import { contactEmail, legalGaps, operatorName, publicPaths, siteUrl, TOOLS } from "../src/lib/site";
+import { ALWAYS_PRIVATE, isUnder, signInMandatory, TOOL_PREFIXES } from "../src/lib/access";
 import { readProject } from "./read-project";
 
 const root = mkdtempSync(join(tmpdir(), "c2s-test-"));
@@ -154,7 +154,7 @@ async function accountChecks() {
 
 /** Public site facts (src/lib/site.ts): the URL fallback, the legal-page warning and what the sitemap lists. */
 function siteChecks() {
-  const names = ["BETTER_AUTH_URL", "SITE_OPERATOR", "CONTACT_EMAIL"];
+  const names = ["BETTER_AUTH_URL", "SITE_OPERATOR", "CONTACT_EMAIL", "SIGN_IN_MANDATORY"];
   const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
   const env = process.env as Record<string, string | undefined>;
   const set = (values: Record<string, string | undefined>) => {
@@ -175,51 +175,42 @@ function siteChecks() {
   set({ SITE_OPERATOR: "Example Ltd", CONTACT_EMAIL: "hi@example.com" });
   check(legalGaps().length === 0, "site: nothing is reported once both are set");
 
-  check(!PUBLIC_PATHS.some((p) => ["/login", "/upload", "/scripts"].includes(p)), "site: the sitemap leaves out account pages");
-  check(["/", "/project", "/privacy", "/terms"].every((p) => PUBLIC_PATHS.includes(p)), "site: the sitemap lists the landing, Project to Script and legal pages");
+  env.SIGN_IN_MANDATORY = "no";
+  check(!publicPaths().some((p) => ["/login", "/upload", "/scripts"].includes(p)), "site: the sitemap leaves out account pages");
+  check(["/", "/project", "/privacy", "/terms"].every((p) => publicPaths().includes(p)), "site: with sign-in optional the sitemap lists the landing, Project to Script and legal pages");
+  env.SIGN_IN_MANDATORY = "yes";
+  check(publicPaths().join() === "/,/privacy,/terms", "site: with sign-in mandatory the sitemap lists only the landing and legal pages");
+  delete env.SIGN_IN_MANDATORY;
   check(new Set(TOOLS.map((t) => t.href)).size === TOOLS.length, "site: every tool has its own address");
   set(saved);
 }
 
-/** Error reporting must not carry people's code: the Sentry options (src/lib/monitoring.ts) are checked for what they switch off. */
-function monitoringChecks() {
-  const saved = { dsn: process.env.NEXT_PUBLIC_SENTRY_DSN, plausible: process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN };
+/** SIGN_IN_MANDATORY (src/lib/access.ts): the default is closed, and only an explicit no opens the browser tools. */
+function accessChecks() {
   const env = process.env as Record<string, string | undefined>;
-  delete env.NEXT_PUBLIC_SENTRY_DSN;
-  delete env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN;
-  check(!errorReportsOn() && !analyticsOn() && sentryOptions().dsn === undefined, "monitoring: Sentry and Plausible are off until their variables are set");
-  env.NEXT_PUBLIC_SENTRY_DSN = "https://key@o1.ingest.sentry.io/2";
-  env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN = "hub.example.com";
-  check(errorReportsOn() && analyticsOn(), "monitoring: setting the variables turns them on");
-
-  const o = sentryOptions();
-  const d = o.dataCollection;
-  check(d?.userInfo === false && d?.cookies === false && d?.httpHeaders === false, "monitoring: no user details, cookies or headers are collected");
-  check(Array.isArray(d?.httpBodies) && d.httpBodies.length === 0, "monitoring: no request or response bodies are collected (pasted code lives there)");
-  check(d?.stackFrameVariables === false && d?.urlQueryParams === false && d?.databaseQueryData === false, "monitoring: no variable values, query strings or database data");
-  check(!("replaysSessionSampleRate" in o) && !("replaysOnErrorSampleRate" in o), "monitoring: Session Replay is not configured (it would record the editor)");
-
-  const scrubbed = o.beforeSend?.(
-    {
-      user: { email: "a@b.c" },
-      request: { url: "https://hub.example.com/scripts?next=/x#y", data: "const secret = 1", cookies: { a: "b" }, headers: { cookie: "x" }, query_string: "next=/x" },
-    } as never,
-    {},
-  ) as { user?: unknown; request?: { url?: string; data?: unknown; cookies?: unknown; headers?: unknown; query_string?: unknown } } | null;
-  check(
-    !!scrubbed && scrubbed.user === undefined && scrubbed.request?.data === undefined && scrubbed.request?.cookies === undefined && scrubbed.request?.headers === undefined && scrubbed.request?.query_string === undefined,
-    "monitoring: an event loses its user, body, cookies, headers and query string before it is sent",
-  );
-  check(scrubbed?.request?.url === "https://hub.example.com/scripts", "monitoring: the page address keeps its path and loses ?query and #fragment");
-
-  if (saved.dsn === undefined) delete env.NEXT_PUBLIC_SENTRY_DSN; else env.NEXT_PUBLIC_SENTRY_DSN = saved.dsn;
-  if (saved.plausible === undefined) delete env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN; else env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN = saved.plausible;
+  const saved = env.SIGN_IN_MANDATORY;
+  delete env.SIGN_IN_MANDATORY;
+  check(signInMandatory(), "access: sign-in is mandatory by default");
+  for (const v of ["yes", "YES", "true", "on", "1", "", "  yes  "]) {
+    env.SIGN_IN_MANDATORY = v;
+    check(signInMandatory(), `access: SIGN_IN_MANDATORY="${v}" keeps sign-in mandatory`);
+  }
+  for (const v of ["no", "NO", " No ", "false", "off", "0"]) {
+    env.SIGN_IN_MANDATORY = v;
+    check(!signInMandatory(), `access: SIGN_IN_MANDATORY="${v}" makes the browser tools public`);
+  }
+  env.SIGN_IN_MANDATORY = "nope";
+  check(signInMandatory(), "access: an unrecognised value keeps the site closed");
+  check(ALWAYS_PRIVATE.every((p) => !TOOL_PREFIXES.includes(p)), "access: the upload pages are private whatever the setting");
+  check(isUnder("/convert/format", "/convert") && isUnder("/run", "/run") && !isUnder("/running", "/run") && !isUnder("/", "/run"), "access: path matching is exact on segment boundaries");
+  if (saved === undefined) delete env.SIGN_IN_MANDATORY;
+  else env.SIGN_IN_MANDATORY = saved;
 }
 
 async function main() {
   await accountChecks();
+  accessChecks();
   siteChecks();
-  monitoringChecks();
   const source = process.argv[2] ? resolve(process.argv[2]) : join(root, "source");
   if (!process.argv[2]) makeFixture(source);
   const { files: all, emptyDirs } = readProject(source);

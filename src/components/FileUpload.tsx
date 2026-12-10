@@ -1,6 +1,5 @@
 "use client";
 
-import { track } from "@/lib/analytics";
 import Link from "next/link";
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { formatBytes } from "@/lib/bytes";
@@ -68,7 +67,6 @@ export default function FileUpload() {
     try {
       const result = await uploadFiles(name.trim() || defaultName, files, (sent, total) => setProgress({ sent, total }));
       setDone(result);
-      track("Upload done", { source: "files", count: files.length });
       setFiles([]);
       setName("");
     } catch (e) {

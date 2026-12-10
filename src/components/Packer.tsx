@@ -1,6 +1,5 @@
 "use client";
 
-import { track } from "@/lib/analytics";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { formatBytes } from "@/lib/bytes";
 import { classify, type Classified, type ExcludeReason } from "@/lib/pack/filters";
@@ -118,7 +117,6 @@ export default function Packer() {
         leftOut: excluded.filter((c) => c.reason === "secret").map((c) => c.file.path),
       });
       setResults(scripts);
-      track("Project packed", { formats: [...formats].sort().join(","), split: split });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

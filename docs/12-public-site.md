@@ -7,9 +7,11 @@ Everything a visitor or a search engine sees before they sign in. None of it nee
 | Route | What | Indexed |
 | --- | --- | --- |
 | `/` | Landing page: what the tools are, how files are handled, FAQ | Yes |
-| `/project`, `/run`, `/convert/format`, `/convert/image` | The tools, each with its own title, description and canonical link | Yes |
+| `/project`, `/run`, `/convert/format`, `/convert/image` | The tools, each with its own title, description and canonical link | Only with `SIGN_IN_MANDATORY=no`. With the default `yes` they need an account, so the sitemap drops them and `robots.txt` disallows them. |
 | `/privacy`, `/terms` | Legal pages | Yes |
 | `/login`, `/upload`, `/scripts` | Account pages | No (`noindex`, and `robots.txt` disallows them) |
+
+Ads need public, crawlable pages with real content, so they fit only the landing page and the tools with `SIGN_IN_MANDATORY=no`.
 
 Project to Script used to be `/`. It moved to `/project` so `/` can be a page you can send a stranger to. The update
 script deletes the old `src/app/(tools)/page.tsx`, which would otherwise clash with the landing page.
@@ -49,9 +51,8 @@ They are not legal advice. Have a lawyer read them before launch, especially the
 
 Keep them true. If you change what the app does, change the page and `LEGAL_UPDATED` in `site.ts`:
 
-- Adding ads, another analytics tool or another cookie: update "Cookies and similar storage" and add the provider under "Who
-  else handles data". Ads and non-essential analytics also need a consent banner in the EU and UK. Plausible and Sentry are
-  already described, and only while their variables are set (see 13-monitoring-and-e2e.md).
+- Adding ads, analytics, error reporting or another cookie: update "Cookies and similar storage" and add the provider under
+  "Who else handles data". Ads and non-essential analytics also need a consent banner in the EU and UK.
 - Adding a payment provider or a paid plan: update both pages.
 - Changing how long uploads are kept (`KEEP_HOURS`): update the landing page FAQ and both legal pages.
 - Turning on `AUTH_EMAIL_SIGNUP`: the pages say "GitHub or Google" and "we do not store passwords". Update them.

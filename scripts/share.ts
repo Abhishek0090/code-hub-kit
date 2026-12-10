@@ -119,6 +119,8 @@ upload and server-side Run Code need an account. Set these in \`.env.local\` (co
 
 - \`MONGODB_URI\`: your MongoDB Atlas connection string. Accounts and uploads are stored here. If the host can't be
   found (\`querySrv ECONNREFUSED\`), add \`MONGODB_DNS_SERVERS=8.8.8.8,1.1.1.1\`.
+- \`SIGN_IN_MANDATORY\`: \`yes\` (default) means every tool needs an account; \`no\` leaves the browser tools public.
+  Use the same value for \`npm run build\` and \`npm start\`.
 - \`AUTH_SECRET\`: a random string of 32 or more characters. It signs sessions.
   \`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"\` makes one.
 - \`BETTER_AUTH_URL\`: the site's public address (required in production), e.g. https://codehub.example.com.
@@ -137,11 +139,6 @@ are built with them:
 - \`CONTACT_EMAIL\`: where privacy requests go. Shown in the footer and the legal pages.
 
 Until the last two are set, the legal pages show a warning. Have a lawyer read the privacy policy and terms first.
-
-Optional, also read at build time: \`NEXT_PUBLIC_PLAUSIBLE_DOMAIN\` (cookie-free visit statistics) and
-\`NEXT_PUBLIC_SENTRY_DSN\` (error reports without code or files). Both are off unless set.
-
-Tests: \`npx playwright install chromium\`, then \`npm run e2e\`.
 
 ### Optional keys
 

@@ -1,6 +1,5 @@
 "use client";
 
-import { track } from "@/lib/analytics";
 import { zipSync } from "fflate";
 import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
@@ -194,7 +193,6 @@ export default function CloudScripts() {
    * result was saved or written.
    */
   async function download(upload: CloudUpload, mode: Mode) {
-    track("Cloud download", { mode });
     setChoice(null);
     setRowError(null);
     setNotice(null);

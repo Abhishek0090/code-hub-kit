@@ -1,6 +1,5 @@
 "use client";
 
-import { track } from "@/lib/analytics";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { authClient } from "@/lib/auth-client";
@@ -58,7 +57,6 @@ export default function LoginForm({ next, error }: { next?: string; error?: stri
   async function social(provider: "github" | "google") {
     setBusy(true);
     setMessage(null);
-    track("Sign-in started", { provider });
     const { error: err } = await authClient.signIn.social({ provider, callbackURL: target });
     // On success the browser leaves for the provider, so this only runs when that failed.
     if (err) {
@@ -82,7 +80,6 @@ export default function LoginForm({ next, error }: { next?: string; error?: stri
       setBusy(false);
       return;
     }
-    if (creating) track("Signed up", { provider: "email" });
     router.push(target);
     router.refresh();
   }

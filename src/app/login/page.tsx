@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { signInMandatory } from "@/lib/access";
 import { Suspense } from "react";
 import LoginForm from "./LoginForm";
 
@@ -29,7 +30,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
             {"{ }"}
           </span>
           <h1 className="mt-4 text-2xl font-semibold tracking-tight text-zinc-900 dark:text-zinc-50">Sign in to Code Hub</h1>
-          <p className="mt-1 text-sm text-zinc-500">For cloud upload and server-side run. The browser tools need no account.</p>
+          <p className="mt-1 text-sm text-zinc-500">{signInMandatory() ? "A free account is needed to use the tools." : "For cloud upload and server-side run. The browser tools need no account."}</p>
         </div>
 
         <div className="rounded-2xl border border-zinc-200 bg-white/80 p-6 shadow-xl shadow-black/5 backdrop-blur sm:p-7 dark:border-zinc-800 dark:bg-[#111113]/80 dark:shadow-black/40">

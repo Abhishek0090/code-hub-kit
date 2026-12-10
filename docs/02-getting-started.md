@@ -37,10 +37,9 @@ Accounts need `MONGODB_URI` and `AUTH_SECRET`.
 
 | Variable | Used by | Effect when missing |
 | --- | --- | --- |
+| `SIGN_IN_MANDATORY` | Accounts | `yes` (default): every tool needs an account. `no`: the browser tools are public. Same value for build and run. See 05-authentication.md. |
 | `AUTH_SECRET` | Accounts (signs sessions) | Nobody can sign in. 32 or more characters; see 05-authentication.md. |
 | `BETTER_AUTH_URL` | Accounts, public site | Required in production: the site's public address. Also the base of canonical links, the sitemap and the social card (see 12-public-site.md). |
-| `NEXT_PUBLIC_PLAUSIBLE_DOMAIN`, `NEXT_PUBLIC_PLAUSIBLE_ENDPOINT` | Visit statistics | Off when missing. Build time. See 13-monitoring-and-e2e.md. |
-| `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `SENTRY_AUTH_TOKEN` | Error reporting | Off when the DSN is missing. The last three upload source maps at build time. |
 | `SITE_OPERATOR`, `CONTACT_EMAIL` | Privacy policy, terms, footer | The legal pages show a warning until both are set. Read at build time, so set them before `npm run build`. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Accounts | "Continue with GitHub" is hidden |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Accounts | "Continue with Google" is hidden |

@@ -7,6 +7,8 @@
  *
  * These are read when the pages are built, so set them before `npm run build`.
  */
+import { signInMandatory } from "./access";
+
 export const SITE_NAME = "Code Hub";
 export const TAGLINE = "Developer tools that run in your browser";
 export const DESCRIPTION =
@@ -22,10 +24,6 @@ export function siteUrl(): URL {
     return new URL("http://localhost:3000");
   }
 }
-
-/** Visit statistics (Plausible) and error reports (Sentry) are on only when their variables were set at build time. The privacy policy follows. */
-export const analyticsOn = () => Boolean(process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN);
-export const errorReportsOn = () => Boolean(process.env.NEXT_PUBLIC_SENTRY_DSN);
 
 export const operatorName = () => process.env.SITE_OPERATOR?.trim() || null;
 export const contactEmail = () => process.env.CONTACT_EMAIL?.trim() || null;
@@ -82,5 +80,8 @@ export const TOOLS: Tool[] = [
   },
 ];
 
-/** Pages search engines should list. Account pages are left out on purpose. */
-export const PUBLIC_PATHS = ["/", ...TOOLS.filter((t) => t.runs === "browser").map((t) => t.href), "/privacy", "/terms"];
+/** Pages search engines should list. Account pages are left out on purpose, and so are the tools while sign-in is mandatory. */
+export function publicPaths(): string[] {
+  const tools = signInMandatory() ? [] : TOOLS.filter((t) => t.runs === "browser").map((t) => t.href);
+  return ["/", ...tools, "/privacy", "/terms"];
+}

@@ -15,7 +15,8 @@ flowchart LR
 
 The browser tools are public. Anything that spends money or stores data needs an account: `src/proxy.ts` sends
 signed-out visitors from the account pages to `/login`, and each account API route calls `requireUser()` and answers
-401 without a session (see 05-authentication.md). Accounts, uploads and rate-limit counters all live in one MongoDB.
+401 without a session (see 05-authentication.md). Accounts, uploads and rate-limit counters all live in one MongoDB. `SIGN_IN_MANDATORY` (default yes) decides whether the
+browser tools need an account too; the proxy then also closes `/project`, `/run` and `/convert/*`.
 
 ## What runs where
 
@@ -34,11 +35,9 @@ Most work happens in the browser. The server only does what the browser can't.
 ```text
 src/
   proxy.ts                     Redirects signed-out visitors from /upload and /scripts to /login
-  instrumentation*.ts, sentry.*.config.ts   Sentry and Plausible start-up (both off without their variables)
   app/
     layout.tsx                 Root HTML, fonts, site-wide metadata (title template, Open Graph, Twitter card)
     robots.ts, sitemap.ts      Crawler rules and the list of public pages
-    global-error.tsx           Last-resort error screen; reports to Sentry
     opengraph-image.tsx        The social card (1200x630) for shared links
     (site)/                    Route group: public pages with a plain header and footer
       page.tsx                 / -> landing page
@@ -70,7 +69,6 @@ src/
     PageHeader.tsx             Page title + intro
     site/                      Landing and legal pages: header, footer, legal page frame
   lib/
-    monitoring.ts, analytics.ts  What Sentry may send; Plausible events
     site.ts                    Site name, public URL, operator and contact, the public tool list
     auth.ts                    Better Auth setup, what is missing (authConfigError), sign-in methods
     auth-client.ts             Browser client: useSession, signIn, signOut
@@ -85,9 +83,7 @@ src/
     convert/formats.ts         Format converters
     pack/                      Project to Script engine (see 04-project-to-script.md)
   types/imagetracerjs.d.ts     Types for the image tracer
-e2e/                           Playwright tests (npm run e2e)
 scripts/
-  e2e.ts                       Builds, starts the app on a throwaway MongoDB and runs Playwright
   selftest.ts                  End-to-end test of generated scripts
   share.ts                     Builds code-hub-share/ (setup scripts for this repo)
   read-project.ts              Node version of "read a folder", shared by the two scripts above

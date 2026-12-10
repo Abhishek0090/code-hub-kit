@@ -1,6 +1,5 @@
 "use client";
 
-import { track } from "@/lib/analytics";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { formatBytes } from "@/lib/bytes";
@@ -137,7 +136,6 @@ export default function CloudUploadPanel({ scripts, project }: { scripts: Genera
         setProgress({ sent, total }),
       );
       setDone((d) => [...d, result]);
-      track("Upload done", { source: "project", count: selected.length });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

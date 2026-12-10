@@ -1,13 +1,27 @@
 # Accounts
 
-The browser tools are public. Anything that costs money or stores data needs an account, and every account only sees
-its own data.
+Every account only sees its own data. Whether the browser tools need an account is one setting.
 
-| Needs no account | Needs an account |
-| --- | --- |
-| Project to Script (generate and download scripts) | Upload to cloud, Upload Files, Uploaded Files |
-| Format Convert, PNG / SVG Convert | |
-| Run Code in the browser (JavaScript, TypeScript, Python) | Run Code on the server (Java, C, Go... through Piston) |
+## SIGN_IN_MANDATORY
+
+`SIGN_IN_MANDATORY=yes` (the default) or `no`, read in `src/lib/access.ts`.
+
+| Page or feature | `yes` (default) | `no` |
+| --- | --- | --- |
+| Landing page, privacy policy, terms, login page | Open | Open |
+| Project to Script, Format Convert, PNG / SVG Convert, Run Code in the browser | Needs an account | Open |
+| Upload Files, Uploaded Files, Upload to cloud | Needs an account | Needs an account |
+| Run Code on the server (Java, C, Go... through Piston) | Needs an account | Needs an account |
+
+- Only an explicit `no`, `false`, `off` or `0` turns it off. Anything else, including a typo, keeps the site closed.
+- `src/proxy.ts` redirects a signed-out visitor to `/login?next=...`. It does not trust the cookie: it looks the session
+  up in the database. If that fails (sign-in not set up, database unreachable) the visitor counts as signed out and the
+  login page says what is wrong.
+- The sitemap and `robots.txt` drop the tool pages when it is `yes`, and the landing and login pages say an account is
+  needed. Those are built ahead of time, so the setting is read at build time too: set it the same for `npm run build`
+  and `npm start` (on Vercel, one environment variable covers both).
+- With `yes`, search engines can only index the landing and legal pages, and so can ad networks (see 12-public-site.md).
+  Use `no` for a site that depends on search traffic.
 
 Accounts use [Better Auth](https://better-auth.com), storing users and sessions in the same MongoDB as the cloud
 uploads. Sign-in is GitHub or Google. There are no passwords to store, and in production nobody can create a throwaway

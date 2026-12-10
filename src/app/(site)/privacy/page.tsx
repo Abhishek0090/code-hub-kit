@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import LegalPage, { ContactLine, We } from "@/components/site/Legal";
-import { analyticsOn, errorReportsOn, SITE_NAME } from "@/lib/site";
+import { SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy policy",
@@ -55,31 +55,10 @@ export default function PrivacyPage() {
       </ul>
       <p>Do not send code that contains passwords, keys or other people&apos;s personal data to it.</p>
 
-      {(analyticsOn() || errorReportsOn()) && (
-        <>
-          <h2>Statistics and error reports</h2>
-          {analyticsOn() && (
-            <p>
-              We count visits with Plausible Analytics. It records the page address (without any query string), the page you came
-              from, your browser, operating system and country, and a few named actions such as &quot;project packed&quot; or &quot;code
-              run&quot; with a language or format name. It sets no cookies and does not build a profile of you. It never receives your files,
-              your code or what you type. If your browser sends Do Not Track, we do not run it.
-            </p>
-          )}
-          {errorReportsOn() && (
-            <p>
-              When something breaks we receive an error report from Sentry: the error message, the stack trace, the page address (without
-              any query string), and your browser and device type. We switch off request bodies, cookies, headers, user details and
-              session recording, so your code and files are not in the report. Sentry&apos;s servers see your IP address when they receive it.
-            </p>
-          )}
-        </>
-      )}
-
       <h2>Cookies and similar storage</h2>
       <p>
         We set one cookie, a session cookie, when you sign in. It is needed for the site to work, so it does not need consent. We do
-        not use advertising cookies{analyticsOn() ? ", and our visit statistics use none" : " or analytics cookies"}. If that changes we will update this page and ask for
+        not use advertising or analytics cookies. If that changes we will update this page and ask for
         consent where the law requires it.
       </p>
 
@@ -87,8 +66,6 @@ export default function PrivacyPage() {
       <ul>
         <li>GitHub or Google, when you choose to sign in with them.</li>
         <li>Our database provider (MongoDB Atlas), which stores accounts, sessions, counters and uploads.</li>
-        {analyticsOn() && <li>Plausible Analytics, for the visit statistics described above.</li>}
-        {errorReportsOn() && <li>Sentry, for the error reports described above.</li>}
         <li>Our hosting provider, which sees the technical details of every request (such as IP address) in its logs.</li>
         <li>
           jsDelivr, a public content network. When you run Python, your browser downloads the Python runtime from it, so it sees your IP

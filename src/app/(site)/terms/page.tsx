@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import LegalPage, { ContactLine, We } from "@/components/site/Legal";
+import { signInMandatory } from "@/lib/access";
 import { SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -19,7 +20,7 @@ export default function TermsPage() {
 
       <h2>The service</h2>
       <p>
-        {SITE_NAME} offers developer tools. Most run in your browser. Some, such as cloud upload and running code on the server, need an account and have fair-use limits per account. We may change the limits, change the tools or stop offering one at
+        {SITE_NAME} offers developer tools. Most run in your browser. {signInMandatory() ? "You need an account to use them, and there are" : "Some, such as cloud upload and running code on the server, need an account and there are"} fair-use limits per account. We may change the limits, change the tools or stop offering one at
         any time.
       </p>
 
