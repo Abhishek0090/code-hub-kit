@@ -55,7 +55,7 @@ Keep them true. If you change what the app does, change the page and `LEGAL_UPDA
   "Who else handles data". Ads and non-essential analytics also need a consent banner in the EU and UK.
 - Adding a payment provider or a paid plan: update both pages.
 - Changing how long uploads are kept (`KEEP_HOURS`): update the landing page FAQ and both legal pages.
-- Turning on `AUTH_EMAIL_SIGNUP`: the pages say "GitHub or Google" and "we do not store passwords". Update them.
+- Adding another sign-in method (social login, magic links): the pages say email and password only. Update them.
 
 Account deletion is by email: the privacy page tells people to write to `CONTACT_EMAIL`. There is no delete button yet.
 

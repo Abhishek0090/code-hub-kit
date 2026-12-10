@@ -16,8 +16,7 @@ Open the URL it prints. If port 3000 is busy it tries 3001, 3002 and so on. To f
 `npm run dev -- -p 4000`.
 
 The browser tools work straight away. Cloud upload and server-side Run Code need an account, which
-needs `MONGODB_URI` and `AUTH_SECRET` (below). In development you can sign up with an email and password, so you don't
-need GitHub or Google keys to try it.
+needs `MONGODB_URI` and `AUTH_SECRET` (below). People sign up with an email and a password.
 
 ## npm scripts
 
@@ -41,9 +40,6 @@ Accounts need `MONGODB_URI` and `AUTH_SECRET`.
 | `AUTH_SECRET` | Accounts (signs sessions) | Nobody can sign in. 32 or more characters; see 05-authentication.md. |
 | `BETTER_AUTH_URL` | Accounts, public site | Required in production: the site's public address. Also the base of canonical links, the sitemap and the social card (see 12-public-site.md). |
 | `SITE_OPERATOR`, `CONTACT_EMAIL` | Privacy policy, terms, footer | The legal pages show a warning until both are set. Read at build time, so set them before `npm run build`. |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Accounts | "Continue with GitHub" is hidden |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Accounts | "Continue with Google" is hidden |
-| `AUTH_EMAIL_SIGNUP` | Accounts | Set to `on` to allow email and password accounts in production. Off by default; always on in development. |
 | `RUN_HOURLY_LIMIT`, `UPLOADS_HOURLY_LIMIT`, `USER_QUOTA_MB`, `MAX_UPLOADS_KEPT` | Per-account limits | Defaults: 60 server runs an hour, 20 uploads an hour, 100 MB, 30 uploads. See 05-authentication.md. |
 | `PISTON_URL` | Run Code for server languages (`/api/run`) | Java, C, Go, etc. show how to set it up; JS, TS and Python still run |
 | `MONGODB_URI` | Upload Files, Upload to cloud, Uploaded Files (`/api/scripts`) | The upload panels and the Uploaded Files page explain how to set it up |
@@ -67,8 +63,7 @@ emkc.org has required an approved key since 15 Feb 2026, so Code Hub expects you
 
 Code Hub is a standard Next.js app, so either host works.
 
-**Vercel:** import the repository, then add `MONGODB_URI`, `AUTH_SECRET`, `BETTER_AUTH_URL` and the GitHub or Google
-client keys under Project > Settings > Environment Variables, plus `PISTON_URL` if you run other languages on the
+**Vercel:** import the repository, then add `MONGODB_URI`, `AUTH_SECRET`, and `BETTER_AUTH_URL` under Project > Settings > Environment Variables, plus `PISTON_URL` if you run other languages on the
 server. Redeploy after changing a variable.
 
 **Any Node host** (a VPS, Render, Railway, Fly):
@@ -87,7 +82,7 @@ production, so browsers only keep it over HTTPS.
 | Symptom | Cause and fix |
 | --- | --- |
 | "Another next dev server is already running" | Next.js 16 allows one dev server per project folder. Stop the other one (the message shows its PID), or use it. |
-| Login says "Sign-in is not set up" | `MONGODB_URI`, `AUTH_SECRET` (32+ characters) or, in production, `BETTER_AUTH_URL` and a GitHub or Google login is missing. The message names it. Set it in `.env.local` and restart. |
-| GitHub or Google sign-in fails after the redirect | The callback URL in the OAuth app must be `<BETTER_AUTH_URL>/api/auth/callback/github` (or `/google`), and `BETTER_AUTH_URL` must match the address in the browser. |
+| Login says "Sign-in is not set up" | `MONGODB_URI`, `AUTH_SECRET` (32+ characters) or, in production, `BETTER_AUTH_URL` is missing. The message names it. Set it in `.env.local` and restart. |
+| Sign-in or sign-up fails with "Invalid origin" | `BETTER_AUTH_URL` must match the address in the browser, including the port. |
 | Signed in, then sent back to the login page | The cookie is `secure` over HTTPS only. Or `AUTH_SECRET` changed since you signed in. |
 | Python run says it couldn't load Pyodide | The browser can't reach cdn.jsdelivr.net. Python needs that download the first time. |

@@ -36,6 +36,23 @@ export function fromFolderInput(list: FileList): SourceProject {
   return { name, files, emptyDirs: [], skipped: skipped.list() };
 }
 
+/** From <input type="file" multiple>: loose files with no folder. Same-named files get " (2)", " (3)" so none is lost. */
+export function fromFilesInput(list: FileList): SourceProject {
+  const files: SourceFile[] = [];
+  const used = new Set<string>();
+  for (const file of Array.from(list)) {
+    let path = file.name;
+    for (let n = 2; used.has(path.toLowerCase()); n++) {
+      const dot = file.name.lastIndexOf(".");
+      path = dot > 0 ? `${file.name.slice(0, dot)} (${n})${file.name.slice(dot)}` : `${file.name} (${n})`;
+    }
+    used.add(path.toLowerCase());
+    files.push(fileSource(path, file));
+  }
+  const only = files.length === 1 ? files[0].path.replace(/\.[^.]+$/, "") : "";
+  return { name: only || "files", files, emptyDirs: [], skipped: [] };
+}
+
 function readAllEntries(dir: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
   const reader = dir.createReader();
   const all: FileSystemEntry[] = [];

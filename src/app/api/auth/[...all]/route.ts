@@ -1,7 +1,7 @@
 import { toNextJsHandler } from "better-auth/next-js";
 import { authConfigError, getAuth } from "@/lib/auth";
 
-/** Better Auth's endpoints: sign in and out, OAuth callbacks, session lookup. */
+/** Better Auth's endpoints: sign up, sign in and out, session lookup. */
 function handler() {
   return toNextJsHandler(getAuth());
 }

@@ -5,7 +5,7 @@ import { formatBytes } from "@/lib/bytes";
 import { classify, type Classified, type ExcludeReason } from "@/lib/pack/filters";
 import { FORMATS, generateScripts, loadFiles } from "@/lib/pack/generate";
 import type { GeneratedScript, ScriptFormat, SourceProject } from "@/lib/pack/types";
-import { fromDrop, fromFolderInput, fromZip } from "@/lib/sources";
+import { fromDrop, fromFilesInput, fromFolderInput, fromZip } from "@/lib/sources";
 import CloudUploadPanel from "./CloudUploadPanel";
 import PageHeader from "./PageHeader";
 
@@ -44,6 +44,7 @@ export default function Packer() {
   const [dragging, setDragging] = useState(false);
   const folderInput = useRef<HTMLInputElement>(null);
   const zipInput = useRef<HTMLInputElement>(null);
+  const filesInput = useRef<HTMLInputElement>(null);
 
   // webkitdirectory isn't in React's input props.
   useEffect(() => {
@@ -71,7 +72,7 @@ export default function Packer() {
     setBusy("Reading files...");
     try {
       const p = await read();
-      if (!p.files.length) throw new Error("No files found. Pick the project folder itself, or a .zip of it.");
+      if (!p.files.length) throw new Error("No files found. Pick the project folder, some files, or a .zip.");
       setOverrides(new Map());
       setName(p.name);
       setProject(p);
@@ -137,7 +138,7 @@ export default function Packer() {
   return (
     <div className="w-full px-4 py-6 sm:px-7">
       <PageHeader title="Project to Script">
-        Turn a project folder into one script. Paste it on another machine, run it, and get back exactly the same
+        Turn a project folder, or just the files you pick, into one script. Paste it on another machine, run it, and get back exactly the same
         files, checked with SHA-256. Everything happens in your browser: nothing is uploaded unless you choose
         Upload to cloud.
       </PageHeader>
@@ -155,11 +156,14 @@ export default function Packer() {
             : "border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-900"
         }`}
       >
-        <p className="font-medium">Drop a project folder or .zip here</p>
+        <p className="font-medium">Drop a folder, files or a .zip here</p>
         <p className="mt-1 text-sm text-zinc-500">Next.js, React Native, Expo, Python, anything</p>
         <div className="mt-4 flex flex-wrap justify-center gap-3">
           <button onClick={() => folderInput.current?.click()} className="btn-primary">
             Choose folder
+          </button>
+          <button onClick={() => filesInput.current?.click()} className="btn-secondary">
+            Choose files
           </button>
           <button onClick={() => zipInput.current?.click()} className="btn-secondary">
             Choose .zip
@@ -173,6 +177,17 @@ export default function Packer() {
           onChange={(e) => {
             const list = e.target.files;
             if (list?.length) load(async () => fromFolderInput(list));
+            e.target.value = "";
+          }}
+        />
+        <input
+          ref={filesInput}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            const list = e.target.files;
+            if (list?.length) load(async () => fromFilesInput(list));
             e.target.value = "";
           }}
         />

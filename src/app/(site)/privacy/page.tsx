@@ -26,9 +26,8 @@ export default function PrivacyPage() {
       <h2>What we store when you have an account</h2>
       <ul>
         <li>
-          <b>Account details</b> from GitHub or Google when you sign in: your name, email address, profile picture address and your
-          account identifier at that provider. We also keep the sign-in tokens the provider gives us, encrypted, to complete sign-in.
-          We never receive your password for those services.
+          <b>Account details</b> you give when you sign up: your email address, a display name taken from it, and your password.
+          The password is stored only as a salted hash, so we cannot read it.
         </li>
         <li>
           <b>Session records</b>: a session token, its expiry (7 days), and the IP address and browser description (user agent) it was
@@ -64,7 +63,6 @@ export default function PrivacyPage() {
 
       <h2>Who else handles data</h2>
       <ul>
-        <li>GitHub or Google, when you choose to sign in with them.</li>
         <li>Our database provider (MongoDB Atlas), which stores accounts, sessions, counters and uploads.</li>
         <li>Our hosting provider, which sees the technical details of every request (such as IP address) in its logs.</li>
         <li>

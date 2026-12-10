@@ -1,6 +1,6 @@
 # Project to Script
 
-Turns a project folder (or a .zip of it) into one script. Run the script on another machine and it recreates the
+Turns a project folder, a .zip of it, or just the files you pick into one script. Run the script on another machine and it recreates the
 exact same files, verified with SHA-256. Everything happens in the browser.
 
 ## Pipeline

@@ -124,10 +124,8 @@ upload and server-side Run Code need an account. Set these in \`.env.local\` (co
 - \`AUTH_SECRET\`: a random string of 32 or more characters. It signs sessions.
   \`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"\` makes one.
 - \`BETTER_AUTH_URL\`: the site's public address (required in production), e.g. https://codehub.example.com.
-- \`GITHUB_CLIENT_ID\` and \`GITHUB_CLIENT_SECRET\`, and/or \`GOOGLE_CLIENT_ID\` and \`GOOGLE_CLIENT_SECRET\`: turn on
-  "Continue with GitHub / Google". The callback URL is \`<BETTER_AUTH_URL>/api/auth/callback/github\` (or \`/google\`).
 
-In development, email and password sign-up also works, so you can try the app without OAuth keys.
+People sign in with an email address and a password. There is nothing else to set up.
 
 ### Public site (before you launch)
 

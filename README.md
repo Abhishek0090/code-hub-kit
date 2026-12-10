@@ -2,13 +2,13 @@
 
 A dashboard of developer tools. Files and images stay in your browser. The one exception is opt-in: Upload to cloud
 keeps files in MongoDB until they are downloaded on another device, then deletes them. Sign-in is mandatory by default
-(`SIGN_IN_MANDATORY=yes`): every tool needs a free account (GitHub or Google), with per-account limits. Set
+(`SIGN_IN_MANDATORY=yes`): every tool needs a free account (email and password), with per-account limits. Set
 `SIGN_IN_MANDATORY=no` to leave the browser tools open to everyone; cloud uploads and server-side Run Code still need an
 account.
 
 | Tool | What it does | Runs where |
 | --- | --- | --- |
-| Project to Script | Turns a project folder or .zip into one script that recreates it byte for byte | Browser |
+| Project to Script | Turns a folder, a .zip or chosen files into one script that recreates it byte for byte | Browser |
 | Upload Files | Uploads any files to the cloud under a short code | Browser + MongoDB |
 | Uploaded Files | Picks uploads up on another device: as the unpacked project (folder or .zip) or the script only; deleted after a verified download | Browser + MongoDB |
 | Run Code | Runs JavaScript, TypeScript, Python; other languages via Piston | Browser, or your Piston server |
@@ -35,9 +35,6 @@ Copy `.env.example` to `.env.local`. The browser tools work with no keys. Accoun
 - `SIGN_IN_MANDATORY`: `yes` (default) or `no`. With `yes` every tool page needs a signed-in account; with `no` the browser
   tools are public. Set it the same for `npm run build` and `npm start`. See `docs/05-authentication.md`.
 - `AUTH_SECRET` (32+ random characters) and `BETTER_AUTH_URL` (the site's public address; required in production).
-- `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` and/or `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`: turn on "Continue
-  with GitHub / Google". Callback URL: `<BETTER_AUTH_URL>/api/auth/callback/github` (or `/google`). In development,
-  email and password sign-up is on so you can try the app without keys; in production it needs `AUTH_EMAIL_SIGNUP=on`.
 - `RUN_HOURLY_LIMIT` (60), `UPLOADS_HOURLY_LIMIT` (20), `USER_QUOTA_MB` (100),
   `MAX_UPLOADS_KEPT` (30): per-account limits.
 - `SITE_OPERATOR`, `CONTACT_EMAIL`: who the privacy policy and terms name, and where privacy requests go. Set them before

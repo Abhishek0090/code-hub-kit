@@ -7,16 +7,9 @@ export interface ServerStatus {
   cloud: boolean;
   /** Accounts are set up, so signing in works. */
   accounts: boolean;
-  /** Which sign-in methods are on. `email` is development only. */
-  providers: { github: boolean; google: boolean; email: boolean };
 }
 
-const OFFLINE: ServerStatus = {
-  piston: false,
-  cloud: false,
-  accounts: false,
-  providers: { github: false, google: false, email: false },
-};
+const OFFLINE: ServerStatus = { piston: false, cloud: false, accounts: false };
 
 let cached: Promise<ServerStatus> | null = null;
 

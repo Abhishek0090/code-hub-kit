@@ -26,7 +26,7 @@ export default function TermsPage() {
 
       <h2>Your account</h2>
       <p>
-        You sign in with GitHub or Google. Keep your account secure and tell us if you think someone else used it. You are responsible for
+        You sign in with your email address and a password. Keep your account secure and tell us if you think someone else used it. You are responsible for
         what happens under your account. You must be at least 16.
       </p>
 

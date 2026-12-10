@@ -17,12 +17,12 @@ const FAQ = [
   {
     q: "Why would I need an account?",
     a: signInMandatory()
-      ? "Everything on Code Hub needs a free account (GitHub or Google). It lets us keep your uploads private and apply fair-use limits to each person. The browser tools still run on your device: your files are not sent to us."
+      ? "Everything on Code Hub needs a free account (an email address and a password). It lets us keep your uploads private and apply fair-use limits to each person. The browser tools still run on your device: your files are not sent to us."
       : "Two features run on our servers and cost money to run: cloud upload and running languages other than JavaScript, TypeScript and Python. An account lets us keep your uploads private and apply fair-use limits to each person. Everything else works without one.",
   },
   {
     q: "Which sign-in methods do you support?",
-    a: "GitHub and Google. We do not store passwords.",
+    a: "Email and password. Passwords are stored only as a salted hash, never in plain text.",
   },
   {
     q: "Does the script from Project to Script need anything installed?",
@@ -85,7 +85,7 @@ export default function LandingPage() {
               How your files are handled
             </a>
           </div>
-          <p className="mt-4 text-sm text-zinc-500">{signInMandatory() ? "Sign in with GitHub or Google to use the tools." : "No account needed for the browser tools."}</p>
+          <p className="mt-4 text-sm text-zinc-500">{signInMandatory() ? "Create a free account with your email to use the tools." : "No account needed for the browser tools."}</p>
         </div>
       </section>
 

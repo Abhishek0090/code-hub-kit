@@ -13,7 +13,7 @@ New to the codebase? Read 1 and 2, then the page for the tool you're working on.
 | 2 | [Getting started](02-getting-started.md) | Install, run, environment variables, deploy, troubleshooting |
 | 3 | [Dashboard UI](03-dashboard-ui.md) | Layout, sidebar, shared components, styling, adding a tool |
 | 4 | [Project to Script](04-project-to-script.md) | Folder to self-extracting script: reading, filtering, packing, script templates |
-| 5 | [Accounts](05-authentication.md) | Who needs an account, GitHub and Google sign-in, private data, per-account limits |
+| 5 | [Accounts](05-authentication.md) | Who needs an account, email and password sign-in, private data, per-account limits |
 | 6 | [Run Code](06-run-code.md) | In-browser runners (JS, TS, Python) and the Piston proxy |
 | 7 | [Format Convert](07-code-convert.md) | The in-browser format converters (JSON, YAML, CSV, TypeScript types, Base64, URL) |
 | 8 | [Image Convert](08-image-convert.md) | PNG to SVG tracing, SVG to PNG export |

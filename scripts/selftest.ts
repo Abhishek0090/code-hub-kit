@@ -14,7 +14,8 @@ import { classify } from "../src/lib/pack/filters";
 import { generateScripts, loadFiles } from "../src/lib/pack/generate";
 import type { ScriptFormat } from "../src/lib/pack/types";
 import { unpackScripts } from "../src/lib/pack/unpack";
-import { authConfigError, authProviders } from "../src/lib/auth";
+import { authConfigError } from "../src/lib/auth";
+import { fromFilesInput } from "../src/lib/sources";
 import { LIMITS, waitText } from "../src/lib/limits";
 import { contactEmail, legalGaps, operatorName, publicPaths, siteUrl, TOOLS } from "../src/lib/site";
 import { ALWAYS_PRIVATE, isUnder, signInMandatory, TOOL_PREFIXES } from "../src/lib/access";
@@ -102,8 +103,7 @@ function sameTree(expected: Map<string, Buffer>, dir: string): string[] {
 /** Account setup rules (src/lib/auth.ts) and limit settings (src/lib/limits.ts). The environment is restored afterwards. */
 async function accountChecks() {
   const names = [
-    "MONGODB_URI", "AUTH_SECRET", "BETTER_AUTH_URL", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET",
-    "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "NODE_ENV", "AUTH_EMAIL_SIGNUP", "RUN_HOURLY_LIMIT", "USER_QUOTA_MB",
+    "MONGODB_URI", "AUTH_SECRET", "BETTER_AUTH_URL", "NODE_ENV", "RUN_HOURLY_LIMIT", "USER_QUOTA_MB",
   ];
   const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
   const env = process.env as Record<string, string | undefined>;
@@ -115,11 +115,10 @@ async function accountChecks() {
   };
   const secret = "s".repeat(32);
   const dev = { MONGODB_URI: "mongodb://localhost", AUTH_SECRET: secret, NODE_ENV: "development" };
-  const live = { ...dev, NODE_ENV: "production", BETTER_AUTH_URL: "https://hub.example.com", GITHUB_CLIENT_ID: "id", GITHUB_CLIENT_SECRET: "secret" };
+  const live = { ...dev, NODE_ENV: "production", BETTER_AUTH_URL: "https://hub.example.com" };
 
   set(dev);
-  check(authConfigError() === null, "accounts: development works with just MONGODB_URI and AUTH_SECRET (email sign-up)");
-  check(authProviders().email && !authProviders().github, "accounts: email sign-up is on in development");
+  check(authConfigError() === null, "accounts: development works with just MONGODB_URI and AUTH_SECRET");
   set({ ...dev, MONGODB_URI: undefined });
   check(/MONGODB_URI/.test(authConfigError() ?? ""), "accounts: missing MONGODB_URI is reported");
   set({ ...dev, AUTH_SECRET: undefined });
@@ -128,18 +127,9 @@ async function accountChecks() {
   check(/too short/.test(authConfigError() ?? ""), "accounts: a short AUTH_SECRET is refused");
 
   set(live);
-  check(authConfigError() === null, "accounts: production works with GitHub, a secret and BETTER_AUTH_URL");
-  check(!authProviders().email && authProviders().github && !authProviders().google, "accounts: email sign-up is off in production");
-  set({ ...live, AUTH_EMAIL_SIGNUP: "on" });
-  check(authProviders().email, "accounts: AUTH_EMAIL_SIGNUP=on turns email sign-up on in production");
-  set({ ...live, GITHUB_CLIENT_ID: undefined, GITHUB_CLIENT_SECRET: undefined, AUTH_EMAIL_SIGNUP: "on" });
-  check(authConfigError() === null, "accounts: a private copy can run on email sign-up alone");
+  check(authConfigError() === null, "accounts: production works with a secret and BETTER_AUTH_URL");
   set({ ...live, BETTER_AUTH_URL: undefined });
   check(/BETTER_AUTH_URL/.test(authConfigError() ?? ""), "accounts: production without BETTER_AUTH_URL is refused");
-  set({ ...live, GITHUB_CLIENT_ID: undefined });
-  check(/No sign-in method/.test(authConfigError() ?? ""), "accounts: production with no GitHub or Google login is refused");
-  set({ ...live, GITHUB_CLIENT_ID: undefined, GITHUB_CLIENT_SECRET: undefined, GOOGLE_CLIENT_ID: "g", GOOGLE_CLIENT_SECRET: "gs" });
-  check(authConfigError() === null && authProviders().google, "accounts: Google alone is enough");
 
   set({});
   check(LIMITS.runPerHour() === 60 && LIMITS.userQuotaBytes() === 100 * 1024 * 1024, "limits: defaults are 60 server runs an hour and 100 MB");
@@ -153,6 +143,18 @@ async function accountChecks() {
 }
 
 /** Public site facts (src/lib/site.ts): the URL fallback, the legal-page warning and what the sitemap lists. */
+/** "Choose files": loose files get flat paths, same names are kept apart, one file names the project after itself. */
+async function fileInputChecks() {
+  const f = (name: string, body: string) => new File([body], name);
+  const many = fromFilesInput([f("a.txt", "1"), f("A.txt", "2"), f("a.txt", "3"), f("notes", "4")] as unknown as FileList);
+  const paths = many.files.map((x) => x.path);
+  check(paths.join("|") === "a.txt|A (2).txt|a (3).txt|notes", `files input: same names stay apart (${paths.join(", ")})`);
+  check(many.name === "files" && many.skipped.length === 0 && many.emptyDirs.length === 0, "files input: several files make a project called files");
+  const one = fromFilesInput([f("report.final.csv", "x")] as unknown as FileList);
+  check(one.name === "report.final", "files input: a single file names the project after itself");
+  check(new TextDecoder().decode(await many.files[1].read()) === "2", "files input: contents are read back");
+}
+
 function siteChecks() {
   const names = ["BETTER_AUTH_URL", "SITE_OPERATOR", "CONTACT_EMAIL", "SIGN_IN_MANDATORY"];
   const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
@@ -211,6 +213,7 @@ async function main() {
   await accountChecks();
   accessChecks();
   siteChecks();
+  await fileInputChecks();
   const source = process.argv[2] ? resolve(process.argv[2]) : join(root, "source");
   if (!process.argv[2]) makeFixture(source);
   const { files: all, emptyDirs } = readProject(source);

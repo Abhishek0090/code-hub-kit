@@ -24,8 +24,9 @@ Every account only sees its own data. Whether the browser tools need an account 
   Use `no` for a site that depends on search traffic.
 
 Accounts use [Better Auth](https://better-auth.com), storing users and sessions in the same MongoDB as the cloud
-uploads. Sign-in is GitHub or Google. There are no passwords to store, and in production nobody can create a throwaway
-account by typing an email address, which would defeat the per-account limits below.
+uploads. Sign-in is email and password. Passwords are hashed with scrypt and never stored in plain text. The session is a
+signed, HttpOnly cookie that is looked up in MongoDB on every protected request, so a sign-out or a deleted session
+takes effect at once.
 
 ## Setup
 
@@ -34,26 +35,9 @@ account by typing an email address, which would defeat the per-account limits be
 | `MONGODB_URI` | Where accounts are stored. Required. |
 | `AUTH_SECRET` | 32 or more random characters. Signs sessions. Make one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. |
 | `BETTER_AUTH_URL` | The site's public address, for example `https://codehub.example.com`. Required in production. |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Turns on "Continue with GitHub" |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Turns on "Continue with Google" |
 
-Production needs at least one of GitHub or Google. If a required value is missing, the login page and
+If a required value is missing, the login page and
 `/api/status` say so, and every protected API answers 503 instead of letting anyone in.
-
-### Create the OAuth apps
-
-Use the callback URL `<BETTER_AUTH_URL>/api/auth/callback/github` (or `/google`). For local testing that is
-`http://localhost:3000/api/auth/callback/github`.
-
-- **GitHub:** Settings > Developer settings > OAuth Apps > New OAuth App. The app must be able to read the user's email
-  address. If you make a GitHub App instead of an OAuth App, give it Account permissions > Email addresses > Read-only.
-- **Google:** Google Cloud Console > APIs & Services > Credentials > Create credentials > OAuth client ID > Web
-  application, with the callback URL above under Authorized redirect URIs.
-
-### In development
-
-Email and password sign-up is on whenever `NODE_ENV` is not `production`, so you can try everything without creating
-OAuth apps. The login page marks it "development only". It is always off in production.
 
 ## How it works
 
@@ -93,20 +77,21 @@ endpoints (10 email sign-ins and 5 sign-ups a minute, 60 requests a minute for t
 
 ## What this doesn't do
 
-- Email addresses are not verified, because sign-in goes through GitHub or Google, which already did.
+- Email addresses are not verified and there is no password reset, because nothing here sends email.
+- Anyone can create accounts with any address, and each account has its own limits. The only brake is Better Auth's
+  rate limit of 5 sign-ups a minute per IP address.
 - No admin screen, no way to ban an account, and no account deletion yet. A privacy policy needs the last one.
-- One person can hold several GitHub or Google accounts, each with its own limits.
 
 ## Code map
 
 | File | Role |
 | --- | --- |
-| `src/lib/auth.ts` | Better Auth setup, `authConfigError()` (what is missing), `authProviders()` |
+| `src/lib/auth.ts` | Better Auth setup, `authConfigError()` (what is missing) |
 | `src/lib/auth-client.ts` | Browser client: `useSession`, `signIn`, `signOut` |
 | `src/lib/session.ts` | `requireUser()` for API routes |
 | `src/lib/rateLimit.ts`, `src/lib/limits.ts` | Counters in MongoDB, and the limits with their environment variables |
 | `src/lib/mongo.ts` | The one MongoDB client shared by accounts, uploads and counters |
-| `src/app/api/auth/[...all]/route.ts` | Better Auth's endpoints (sign-in, OAuth callbacks, session) |
+| `src/app/api/auth/[...all]/route.ts` | Better Auth's endpoints (sign-up, sign-in, session) |
 | `src/app/login/` | The login page |
 | `src/proxy.ts` | Redirects signed-out visitors from the account pages |
 | `scripts/selftest.ts` | `accountChecks()`: configuration rules and limit settings |

@@ -12,8 +12,7 @@ npm run selftest   # Project to Script end to end, plus the account, access and 
 ### `npm run selftest` (`scripts/selftest.ts`)
 
 First runs the account checks (`accountChecks`): every not-configured case (missing `MONGODB_URI`, missing or short
-`AUTH_SECRET`, missing `BETTER_AUTH_URL` in production, no sign-in method), which providers turn on from which
-variables, the `AUTH_EMAIL_SIGNUP` rule (email sign-up is on in development and off in production unless opted in),
+`AUTH_SECRET`, missing `BETTER_AUTH_URL` in production),
 how the limit variables are parsed (bad values fall back to the defaults), and the retry wording (`waitText`).
 
 Then builds a fixture project with the awkward cases, and for every script format (Node, Bash, PowerShell when
@@ -37,7 +36,7 @@ Run it against a real project with `npm run selftest -- ../some-project`.
 
 ## Manual browser checklist
 
-Set `MONGODB_URI` and `AUTH_SECRET` in `.env.local` (in development email sign-up works without OAuth keys), run
+Set `MONGODB_URI` and `AUTH_SECRET` in `.env.local` , run
 `npm run dev` and check each tool.
 
 | Tool | Check |
@@ -46,7 +45,7 @@ Set `MONGODB_URI` and `AUTH_SECRET` in `.env.local` (in development email sign-u
 | Public pages | With `SIGN_IN_MANDATORY=no`, signed out, `/`, `/project`, `/run`, `/convert/format` and `/convert/image` open and the sidebar shows "Sign in". With the default, only `/`, `/privacy`, `/terms` and `/login` open and the tools redirect to `/login` |
 | Sign-in | Signed out, `/upload` and `/scripts` go to `/login?next=...`; `curl localhost:3000/api/scripts` answers 401; a wrong password shows an error; the right one lands on the page you asked for; Sign out ends the session |
 | Sign-in | Remove `AUTH_SECRET`, restart: the login page says what to set and nobody gets in |
-| Sign-in | With real GitHub or Google keys: "Continue with ..." round-trips back to the page you asked for. Not covered by any automated test |
+| Sign-in | Sign up, sign out and sign in with email and password, and land on the page you asked for. Not covered by any automated test |
 | Private uploads | Two accounts: an upload from the first is missing from the second's list, and its code gives 404 |
 | Limits | Set `RUN_HOURLY_LIMIT=2` and `PISTON_URL` to any address: the third server-side run answers 429 with "Try again in ..."; a different account still works |
 | Uploaded Files | Upload a generated script (needs `MONGODB_URI`); Download... opens a choice. Project folder (Chrome or Edge) writes the project into `<slug>` inside the folder you pick; Project as .zip saves `<slug>.zip`; Script only saves the script as before. Delete after download removes it from the list |

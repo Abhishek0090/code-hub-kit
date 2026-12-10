@@ -43,7 +43,7 @@ src/
       page.tsx                 / -> landing page
       privacy/, terms/         Legal pages
     globals.css                Tailwind v4, colour tokens, shared component classes (.card, .btn-primary, ...)
-    login/                     Login page: Continue with GitHub / Google (email in development)
+    login/                     Login page: email and password
     (tools)/                   Route group: every page here gets the dashboard layout
       layout.tsx               Wraps pages in DashboardShell
       project/page.tsx         /project -> Project to Script
@@ -55,7 +55,7 @@ src/
     api/
       run/route.ts             POST: run code on Piston
       scripts/                 Cloud upload: list, create, chunks, download, delete
-      auth/[...all]/route.ts   Better Auth: sign-in, OAuth callbacks, session
+      auth/[...all]/route.ts   Better Auth: sign-up, sign-in, session
       status/route.ts          GET: which optional features and sign-in methods are configured
   components/
     DashboardShell.tsx         Sidebar, top bar, mobile menu, account block (sign in / sign out)
@@ -95,7 +95,7 @@ scripts/
 | --- | --- |
 | No storage, except opt-in cloud upload | Product requirement. Files never leave the browser unless the user picks an upload, which keeps them in MongoDB only until a verified download or expiry (see 11-cloud-scripts.md). |
 | Public tools, accounts for the rest | The browser tools cost nothing to run and need to be crawlable and shareable. Cloud storage and server-side run cost money, so they need an owner to limit (see 05-authentication.md). |
-| GitHub and Google sign-in, no passwords | Nothing to store or leak, and no throwaway accounts to dodge the per-account limits. Email sign-up is for development and private copies only. |
+| Email and password, no social login | One sign-in method and nothing to register with GitHub or Google. Passwords are hashed by Better Auth. Throwaway accounts are only slowed by the sign-up rate limit. |
 | Better Auth with the existing MongoDB | No second database; users, sessions and counters sit beside the uploads. |
 | The proxy only redirects | A cookie check can be forged, so every account API route re-checks the session itself and filters its queries by owner. |
 | Unpack scripts in the browser | A browser can't run a Node, Bash or PowerShell script, so Uploaded Files reads the project out of the script's payload directly. |
