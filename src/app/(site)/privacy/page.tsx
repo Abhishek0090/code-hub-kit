@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import LegalPage, { ContactLine, We } from "@/components/site/Legal";
+import { emailConfigured } from "@/lib/mail";
 import { SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -64,6 +65,9 @@ export default function PrivacyPage() {
       <h2>Who else handles data</h2>
       <ul>
         <li>Our database provider (MongoDB Atlas), which stores accounts, sessions, counters and uploads.</li>
+        {emailConfigured() && (
+          <li>Resend, our email provider. It receives your email address and the reset link when you ask to reset a password.</li>
+        )}
         <li>Our hosting provider, which sees the technical details of every request (such as IP address) in its logs.</li>
         <li>
           jsDelivr, a public content network. When you run Python, your browser downloads the Python runtime from it, so it sees your IP

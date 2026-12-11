@@ -36,8 +36,39 @@ takes effect at once.
 | `AUTH_SECRET` | 32 or more random characters. Signs sessions. Make one with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. |
 | `BETTER_AUTH_URL` | The site's public address, for example `https://codehub.example.com`. Required in production. |
 
+Optional, for the "Forgot password?" email:
+
+| Variable | Meaning |
+| --- | --- |
+| `RESEND_API_KEY` | From resend.com > API Keys. The free plan allows 100 emails a day. |
+| `EMAIL_FROM` | The sender, on a domain you verified in Resend, for example `Code Hub <no-reply@yourdomain.com>`. |
+
 If a required value is missing, the login page and
 `/api/status` say so, and every protected API answers 503 instead of letting anyone in.
+
+## Forgot password
+
+`/login` shows "Forgot password?" under the password box. It leads to `/forgot-password`, then to a link in an email.
+
+1. The visitor enters an email address. The page always answers "If an account exists..." so it cannot be used to find
+   out who has an account.
+2. If the address has an account, `src/lib/mail.ts` sends a link through Resend's HTTP API (plain `fetch`, no package).
+   The link works once and expires in 1 hour.
+3. The link opens `/reset-password`, where they type the new password twice. A successful reset signs the account out
+   everywhere, so the old session cookies stop working. They then sign in with the new password.
+
+Without `RESEND_API_KEY` and `EMAIL_FROM`:
+
+| Where | What happens |
+| --- | --- |
+| Production | "Forgot password?" is hidden, and `/forgot-password` says reset is not available. |
+| Development | The link is printed in the `npm run dev` console instead of being sent. |
+
+Requests are limited to 3 a minute per IP address, and 10 reset attempts a minute. If the email provider fails, the
+error goes to the server log and the visitor still sees the same answer. The privacy page names Resend as a processor
+when the keys are set at build time.
+
+The eye button on every password box shows or hides what was typed.
 
 ## How it works
 
@@ -77,7 +108,8 @@ endpoints (10 email sign-ins and 5 sign-ups a minute, 60 requests a minute for t
 
 ## What this doesn't do
 
-- Email addresses are not verified and there is no password reset, because nothing here sends email.
+- Email addresses are not verified. Sign-up does not send a message, so a typo in the address locks the person out of
+  password reset.
 - Anyone can create accounts with any address, and each account has its own limits. The only brake is Better Auth's
   rate limit of 5 sign-ups a minute per IP address.
 - No admin screen, no way to ban an account, and no account deletion yet. A privacy policy needs the last one.
@@ -92,6 +124,8 @@ endpoints (10 email sign-ins and 5 sign-ups a minute, 60 requests a minute for t
 | `src/lib/rateLimit.ts`, `src/lib/limits.ts` | Counters in MongoDB, and the limits with their environment variables |
 | `src/lib/mongo.ts` | The one MongoDB client shared by accounts, uploads and counters |
 | `src/app/api/auth/[...all]/route.ts` | Better Auth's endpoints (sign-up, sign-in, session) |
-| `src/app/login/` | The login page |
+| `src/app/login/`, `forgot-password/`, `reset-password/` | The login, forgot-password and new-password pages |
+| `src/lib/mail.ts` | The reset email and its sender (Resend over `fetch`) |
+| `src/components/auth/` | The shared card, the password box with its eye button, and the alerts |
 | `src/proxy.ts` | Redirects signed-out visitors from the account pages |
-| `scripts/selftest.ts` | `accountChecks()`: configuration rules and limit settings |
+| `scripts/selftest.ts` | `accountChecks()`: configuration rules, mail settings and limit settings |

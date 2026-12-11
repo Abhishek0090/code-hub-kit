@@ -12,7 +12,7 @@ npm run selftest   # Project to Script end to end, plus the account, access and 
 ### `npm run selftest` (`scripts/selftest.ts`)
 
 First runs the account checks (`accountChecks`): every not-configured case (missing `MONGODB_URI`, missing or short
-`AUTH_SECRET`, missing `BETTER_AUTH_URL` in production),
+`AUTH_SECRET`, missing `BETTER_AUTH_URL` in production), when password reset is on (needs `RESEND_API_KEY` and `EMAIL_FROM`, or development), the reset email's text and HTML escaping,
 how the limit variables are parsed (bad values fall back to the defaults), and the retry wording (`waitText`).
 
 Then builds a fixture project with the awkward cases, and for every script format (Node, Bash, PowerShell when
@@ -46,6 +46,7 @@ Set `MONGODB_URI` and `AUTH_SECRET` in `.env.local` , run
 | Sign-in | Signed out, `/upload` and `/scripts` go to `/login?next=...`; `curl localhost:3000/api/scripts` answers 401; a wrong password shows an error; the right one lands on the page you asked for; Sign out ends the session |
 | Sign-in | Remove `AUTH_SECRET`, restart: the login page says what to set and nobody gets in |
 | Sign-in | Sign up, sign out and sign in with email and password, and land on the page you asked for. Not covered by any automated test |
+| Password | The eye button shows and hides the text. "Forgot password?" in development prints a link in the `npm run dev` console: open it, set a new password, and the old one stops working. Checked end to end against a throwaway database with a fake mail sender; a real Resend delivery is not covered |
 | Private uploads | Two accounts: an upload from the first is missing from the second's list, and its code gives 404 |
 | Limits | Set `RUN_HOURLY_LIMIT=2` and `PISTON_URL` to any address: the third server-side run answers 429 with "Try again in ..."; a different account still works |
 | Uploaded Files | Upload a generated script (needs `MONGODB_URI`); Download... opens a choice. Project folder (Chrome or Edge) writes the project into `<slug>` inside the folder you pick; Project as .zip saves `<slug>.zip`; Script only saves the script as before. Delete after download removes it from the list |

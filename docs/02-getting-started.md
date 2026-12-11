@@ -40,6 +40,7 @@ Accounts need `MONGODB_URI` and `AUTH_SECRET`.
 | `AUTH_SECRET` | Accounts (signs sessions) | Nobody can sign in. 32 or more characters; see 05-authentication.md. |
 | `BETTER_AUTH_URL` | Accounts, public site | Required in production: the site's public address. Also the base of canonical links, the sitemap and the social card (see 12-public-site.md). |
 | `SITE_OPERATOR`, `CONTACT_EMAIL` | Privacy policy, terms, footer | The legal pages show a warning until both are set. Read at build time, so set them before `npm run build`. |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Password reset email | "Forgot password?" is hidden in production. In development the link prints in the server console. See 05-authentication.md. |
 | `RUN_HOURLY_LIMIT`, `UPLOADS_HOURLY_LIMIT`, `USER_QUOTA_MB`, `MAX_UPLOADS_KEPT` | Per-account limits | Defaults: 60 server runs an hour, 20 uploads an hour, 100 MB, 30 uploads. See 05-authentication.md. |
 | `PISTON_URL` | Run Code for server languages (`/api/run`) | Java, C, Go, etc. show how to set it up; JS, TS and Python still run |
 | `MONGODB_URI` | Upload Files, Upload to cloud, Uploaded Files (`/api/scripts`) | The upload panels and the Uploaded Files page explain how to set it up |

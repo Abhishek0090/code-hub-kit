@@ -15,6 +15,7 @@ import { generateScripts, loadFiles } from "../src/lib/pack/generate";
 import type { ScriptFormat } from "../src/lib/pack/types";
 import { unpackScripts } from "../src/lib/pack/unpack";
 import { authConfigError } from "../src/lib/auth";
+import { emailConfigured, escapeHtml, passwordResetEnabled, resetEmail } from "../src/lib/mail";
 import { fromFilesInput } from "../src/lib/sources";
 import { LIMITS, waitText } from "../src/lib/limits";
 import { contactEmail, legalGaps, operatorName, publicPaths, siteUrl, TOOLS } from "../src/lib/site";
@@ -103,7 +104,7 @@ function sameTree(expected: Map<string, Buffer>, dir: string): string[] {
 /** Account setup rules (src/lib/auth.ts) and limit settings (src/lib/limits.ts). The environment is restored afterwards. */
 async function accountChecks() {
   const names = [
-    "MONGODB_URI", "AUTH_SECRET", "BETTER_AUTH_URL", "NODE_ENV", "RUN_HOURLY_LIMIT", "USER_QUOTA_MB",
+    "MONGODB_URI", "AUTH_SECRET", "BETTER_AUTH_URL", "NODE_ENV", "RUN_HOURLY_LIMIT", "USER_QUOTA_MB", "RESEND_API_KEY", "EMAIL_FROM",
   ];
   const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
   const env = process.env as Record<string, string | undefined>;
@@ -130,6 +131,17 @@ async function accountChecks() {
   check(authConfigError() === null, "accounts: production works with a secret and BETTER_AUTH_URL");
   set({ ...live, BETTER_AUTH_URL: undefined });
   check(/BETTER_AUTH_URL/.test(authConfigError() ?? ""), "accounts: production without BETTER_AUTH_URL is refused");
+
+  check(!emailConfigured() && !passwordResetEnabled(), "mail: production without RESEND_API_KEY and EMAIL_FROM has no password reset");
+  set({ ...live, RESEND_API_KEY: "re_x" });
+  check(!emailConfigured() && !passwordResetEnabled(), "mail: a key without EMAIL_FROM is not enough");
+  set({ ...live, RESEND_API_KEY: "re_x", EMAIL_FROM: "Code Hub <no-reply@example.com>" });
+  check(emailConfigured() && passwordResetEnabled(), "mail: both settings turn password reset on");
+  set(dev);
+  check(!emailConfigured() && passwordResetEnabled(), "mail: development has password reset, with the link logged to the console");
+  const mail = resetEmail('https://hub.example.com/api/auth/reset-password/tok?callbackURL=%2Freset-password&x="><b>');
+  check(mail.text.includes("https://hub.example.com/api/auth/reset-password/tok") && mail.subject.includes("Reset"), "mail: the reset email carries the link");
+  check(!mail.html.includes('"><b>') && escapeHtml("<&>\"'") === "&lt;&amp;&gt;&quot;&#39;", "mail: the link is HTML-escaped in the email body");
 
   set({});
   check(LIMITS.runPerHour() === 60 && LIMITS.userQuotaBytes() === 100 * 1024 * 1024, "limits: defaults are 60 server runs an hour and 100 MB");

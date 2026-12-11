@@ -1,6 +1,7 @@
 import { mongodbAdapter } from "@better-auth/mongo-adapter";
 import { betterAuth } from "better-auth";
 import { nextCookies } from "better-auth/next-js";
+import { passwordResetEnabled, sendResetEmail } from "./mail";
 import { mongoClient, mongoDb } from "./mongo";
 
 /**
@@ -9,6 +10,7 @@ import { mongoClient, mongoDb } from "./mongo";
  *
  *   AUTH_SECRET            32+ random characters; signs sessions
  *   BETTER_AUTH_URL        the site's public address, e.g. https://codehub.example.com (required in production)
+ *   RESEND_API_KEY, EMAIL_FROM   optional; send the password reset email (see mail.ts)
  *
  * Nothing is read at import time: next build imports this file before the environment is guaranteed.
  */
@@ -29,7 +31,26 @@ function createAuth() {
     secret: process.env.AUTH_SECRET,
     baseURL: process.env.BETTER_AUTH_URL,
     database: mongodbAdapter(mongoDb(), { client: mongoClient() }),
-    emailAndPassword: { enabled: true, minPasswordLength: 8, maxPasswordLength: 128 },
+    emailAndPassword: {
+      enabled: true,
+      minPasswordLength: 8,
+      maxPasswordLength: 128,
+      resetPasswordTokenExpiresIn: 60 * 60,
+      // A reset signs the account out everywhere, in case the old password was stolen.
+      revokeSessionsOnPasswordReset: true,
+      ...(passwordResetEnabled()
+        ? {
+            sendResetPassword: async ({ user, url }: { user: { email: string }; url: string }) => {
+              // Never fail the request: an error here would show which addresses have an account.
+              try {
+                await sendResetEmail(user.email, url);
+              } catch (e) {
+                console.error("[Code Hub] Could not send the password reset email:", e instanceof Error ? e.message : e);
+              }
+            },
+          }
+        : {}),
+    },
     session: { expiresIn: 60 * 60 * 24 * 7, updateAge: 60 * 60 * 24 },
     // Counted in MongoDB so every serverless instance shares one count.
     rateLimit: {
@@ -37,7 +58,12 @@ function createAuth() {
       storage: "database",
       window: 60,
       max: 60,
-      customRules: { "/sign-in/email": { window: 60, max: 10 }, "/sign-up/email": { window: 60, max: 5 } },
+      customRules: {
+        "/sign-in/email": { window: 60, max: 10 },
+        "/sign-up/email": { window: 60, max: 5 },
+        "/request-password-reset": { window: 60, max: 3 },
+        "/reset-password": { window: 60, max: 10 },
+      },
     },
     plugins: [nextCookies()], // keep last
   });

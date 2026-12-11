@@ -35,6 +35,8 @@ Copy `.env.example` to `.env.local`. The browser tools work with no keys. Accoun
 - `SIGN_IN_MANDATORY`: `yes` (default) or `no`. With `yes` every tool page needs a signed-in account; with `no` the browser
   tools are public. Set it the same for `npm run build` and `npm start`. See `docs/05-authentication.md`.
 - `AUTH_SECRET` (32+ random characters) and `BETTER_AUTH_URL` (the site's public address; required in production).
+- `RESEND_API_KEY` and `EMAIL_FROM`: optional; send the "Forgot password?" email through Resend. Without them the link
+  is hidden in production and printed in the console in development.
 - `RUN_HOURLY_LIMIT` (60), `UPLOADS_HOURLY_LIMIT` (20), `USER_QUOTA_MB` (100),
   `MAX_UPLOADS_KEPT` (30): per-account limits.
 - `SITE_OPERATOR`, `CONTACT_EMAIL`: who the privacy policy and terms name, and where privacy requests go. Set them before

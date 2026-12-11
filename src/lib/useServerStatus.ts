@@ -7,9 +7,11 @@ export interface ServerStatus {
   cloud: boolean;
   /** Accounts are set up, so signing in works. */
   accounts: boolean;
+  /** Password reset emails can be sent (or, in development, logged). */
+  passwordReset: boolean;
 }
 
-const OFFLINE: ServerStatus = { piston: false, cloud: false, accounts: false };
+const OFFLINE: ServerStatus = { piston: false, cloud: false, accounts: false, passwordReset: false };
 
 let cached: Promise<ServerStatus> | null = null;
 

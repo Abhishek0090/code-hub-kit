@@ -125,7 +125,15 @@ upload and server-side Run Code need an account. Set these in \`.env.local\` (co
   \`node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"\` makes one.
 - \`BETTER_AUTH_URL\`: the site's public address (required in production), e.g. https://codehub.example.com.
 
-People sign in with an email address and a password. There is nothing else to set up.
+People sign in with an email address and a password. The eye button on a password box shows or hides it.
+
+"Forgot password?" sends a reset link by email. To turn it on, create a free Resend account (resend.com), verify your
+domain, and set:
+
+- \`RESEND_API_KEY\`: from Resend > API Keys.
+- \`EMAIL_FROM\`: the sender, e.g. Code Hub <no-reply@yourdomain.com>.
+
+Without them the link is hidden on the live site. In development the reset link is printed in the terminal instead.
 
 ### Public site (before you launch)
 
