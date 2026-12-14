@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { authClient } from "@/lib/auth-client";
 import { CLOUD_CHANGED } from "@/lib/cloud/client";
+import InstallButton from "./InstallButton";
 
 interface NavItem {
   href: string;
@@ -170,6 +171,7 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       ))}
       <div className="mt-auto border-t border-zinc-200 px-2.5 pt-3.5 text-xs leading-relaxed text-zinc-500 dark:border-zinc-800">
+        <InstallButton variant="sidebar" />
         <Account onNavigate={onNavigate} />
         <p className="mt-3 flex gap-3">
           <Link href="/privacy" onClick={onNavigate} className="hover:text-zinc-900 hover:underline dark:hover:text-zinc-100">

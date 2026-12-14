@@ -21,6 +21,7 @@ New to the codebase? Read 1 and 2, then the page for the tool you're working on.
 | 10 | [Testing](10-testing.md) | Lint, typecheck, self-test, and the manual browser checklist |
 | 11 | [Cloud scripts](11-cloud-scripts.md) | Upload Files, Upload to cloud and the Uploaded Files page: MongoDB storage, limits, download choices, cleanup |
 | 12 | [Public site](12-public-site.md) | Landing page, SEO (metadata, sitemap, social card), privacy policy and terms, what to set before launch |
+| 13 | [Installable app](13-pwa.md) | Manifest, icons, service worker, the Install app button, what is and is not cached |
 
 ## The one rule
 

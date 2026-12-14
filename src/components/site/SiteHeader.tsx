@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SITE_NAME } from "@/lib/site";
+import InstallButton from "@/components/InstallButton";
 import HeaderAuth from "./HeaderAuth";
 
 export function Logo({ size = "sm" }: { size?: "sm" | "lg" }) {
@@ -24,6 +25,7 @@ export default function SiteHeader() {
           {SITE_NAME}
         </Link>
         <nav aria-label="Main" className="ml-auto flex items-center gap-1 sm:gap-2">
+          <InstallButton variant="header" />
           <HeaderAuth />
         </nav>
       </div>

@@ -15,6 +15,8 @@ import { generateScripts, loadFiles } from "../src/lib/pack/generate";
 import type { ScriptFormat } from "../src/lib/pack/types";
 import { unpackScripts } from "../src/lib/pack/unpack";
 import { authConfigError } from "../src/lib/auth";
+import vm from "node:vm";
+import manifest from "../src/app/manifest";
 import { emailConfigured, escapeHtml, passwordResetEnabled, resetEmail } from "../src/lib/mail";
 import { fromFilesInput } from "../src/lib/sources";
 import { LIMITS, waitText } from "../src/lib/limits";
@@ -155,6 +157,74 @@ async function accountChecks() {
 }
 
 /** Public site facts (src/lib/site.ts): the URL fallback, the legal-page warning and what the sitemap lists. */
+/** The web app manifest, and public/sw.js run against a fake service worker scope: what it caches and what it never touches. */
+async function pwaChecks() {
+  const m = manifest();
+  const icons = m.icons ?? [];
+  check(m.display === "standalone" && m.start_url!.startsWith(m.scope ?? "/") && Boolean(m.name), "pwa: manifest is standalone and its start page is inside its scope");
+  check(icons.some((i) => i.sizes === "192x192") && icons.some((i) => i.sizes === "512x512") && icons.some((i) => i.purpose === "maskable"), "pwa: manifest has 192, 512 and maskable icons");
+  check((m.shortcuts ?? []).every((s) => s.url.startsWith("/")), "pwa: shortcuts are same-site paths");
+
+  const store = new Map<string, Map<string, string>>();
+  const handlers: Record<string, (e: unknown) => void> = {};
+  let networkUp = true;
+  const fetched: string[] = [];
+  const cacheFor = (name: string) => {
+    if (!store.has(name)) store.set(name, new Map());
+    const c = store.get(name)!;
+    return {
+      addAll: async (urls: string[]) => urls.forEach((u) => c.set(u, `cached:${u}`)),
+      match: async (r: string | { url: string }) => c.get(typeof r === "string" ? r : new URL(r.url).pathname),
+      put: async (r: { url: string }, res: { body: string }) => void c.set(new URL(r.url).pathname, `cached:${res.body}`),
+      keys: async () => [...c.keys()].map((k) => ({ url: `https://hub.test${k}` })),
+      delete: async (k: { url: string }) => c.delete(new URL(k.url).pathname),
+    };
+  };
+  const scope = {
+    self: { location: { origin: "https://hub.test" }, addEventListener: (t: string, h: (e: unknown) => void) => (handlers[t] = h), skipWaiting: async () => {}, clients: { claim: async () => {} } },
+    caches: {
+      open: async (n: string) => cacheFor(n),
+      keys: async () => [...store.keys()],
+      delete: async (n: string) => store.delete(n),
+      match: async (u: string) => [...store.values()].map((c) => c.get(u)).find(Boolean),
+    },
+    fetch: async (r: { url: string }) => {
+      fetched.push(new URL(r.url).pathname);
+      if (!networkUp) throw new TypeError("offline");
+      return { ok: true, body: "fresh:" + new URL(r.url).pathname, clone() { return this; } };
+    },
+    URL,
+  };
+  vm.runInNewContext(readFileSync(join(process.cwd(), "public", "sw.js"), "utf8"), scope);
+
+  const req = (path: string, init: { method?: string; mode?: string } = {}) => ({ url: "https://hub.test" + path, method: init.method ?? "GET", mode: init.mode ?? "no-cors" });
+  const ask = async (r: ReturnType<typeof req>) => {
+    let answer: Promise<unknown> | null = null;
+    handlers.fetch({ request: r, respondWith: (p: Promise<unknown>) => (answer = p) });
+    return answer ? await answer : "untouched";
+  };
+  let waiting: Promise<unknown> = Promise.resolve();
+  handlers.install({ waitUntil: (p: Promise<unknown>) => (waiting = p) });
+  await waiting;
+  check(store.get("code-hub-v1-static")?.has("/offline") === true, "pwa: the offline page is stored when the worker installs");
+
+  check((await ask(req("/api/scripts"))) === "untouched" && (await ask(req("/api/auth/get-session"))) === "untouched", "pwa: /api/ is never touched, so nothing private is cached");
+  check((await ask(req("/upload", { method: "POST" }))) === "untouched", "pwa: only GET requests are handled");
+  check((await ask(req("/project", { mode: "navigate" }))) !== "cached:/offline" && !store.get("code-hub-v1-static")!.has("/project"), "pwa: pages are fetched from the network and not stored");
+  networkUp = false;
+  check((await ask(req("/project", { mode: "navigate" }))) === "cached:/offline", "pwa: offline, a page load shows the offline page");
+  networkUp = true;
+  check((await ask(req("/_next/static/a.js"))) !== "untouched" && fetched.filter((p) => p === "/_next/static/a.js").length === 1, "pwa: a build file is fetched once");
+  networkUp = false;
+  check((await ask(req("/_next/static/a.js"))) === "cached:fresh:/_next/static/a.js", "pwa: and then served from the cache, even offline");
+  check((await ask(req("/some/image.png"))) === "untouched", "pwa: other files are left to the browser");
+  store.set("code-hub-v0-static", new Map());
+  let done: Promise<unknown> = Promise.resolve();
+  handlers.activate({ waitUntil: (p: Promise<unknown>) => (done = p) });
+  await done;
+  check(!store.has("code-hub-v0-static") && store.has("code-hub-v1-static"), "pwa: activating removes caches from older versions");
+}
+
 /** "Choose files": loose files get flat paths, same names are kept apart, one file names the project after itself. */
 async function fileInputChecks() {
   const f = (name: string, body: string) => new File([body], name);
@@ -226,6 +296,7 @@ async function main() {
   accessChecks();
   siteChecks();
   await fileInputChecks();
+  await pwaChecks();
   const source = process.argv[2] ? resolve(process.argv[2]) : join(root, "source");
   if (!process.argv[2]) makeFixture(source);
   const { files: all, emptyDirs } = readProject(source);

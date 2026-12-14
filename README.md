@@ -15,6 +15,9 @@ account.
 | Format Convert | JSON / YAML / CSV / TS types / TS to JS / Base64 / URL encoding | Browser |
 | PNG / SVG Convert | Traces images to SVG, exports SVG to PNG at any scale | Browser |
 
+It is also an installable app (PWA): use the **Install app** button in the sidebar or the landing header. See
+`docs/13-pwa.md`.
+
 ## Run
 
 ```bash
